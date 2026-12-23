@@ -70,6 +70,8 @@ export default function Dashboard() {
   const [search, setSearch] = useState("");
   const [showLeadModal, setShowLeadModal] = useState(false);
   const [leadForm, setLeadForm] = useState({ name: "", email: "", phone: "", interest: "", budget: "" });
+  const [leadSaving, setLeadSaving] = useState(false);
+  const [leadError, setLeadError] = useState("");
   const [viewings, setViewings] = useState([{ id: 1, name: "Kwame Asante", property: "The Aurelia Residence", date: "Today", time: "2:30 PM", status: "Awaiting approval" }, { id: 2, name: "Ama Mensah", property: "Palm Court Apartments", date: "Tomorrow", time: "10:00 AM", status: "Confirmed" }]);
   const [crmLoading, setCrmLoading] = useState(true);
   const [crmError, setCrmError] = useState("");
@@ -172,11 +174,27 @@ export default function Dashboard() {
       setAssistantLoading(false);
     }
   }
-  function addLead(e: React.FormEvent) {
+  async function addLead(e: React.FormEvent) {
     e.preventDefault();
-    if (!leadForm.name.trim()) return;
-    setLeads(prev => [{ ...leadForm, id: Date.now(), status: "New", source: "Manual entry", created: "Just now" }, ...prev]);
-    setLeadForm({ name: "", email: "", phone: "", interest: "", budget: "" }); setShowLeadModal(false);
+    if (!leadForm.name.trim() || leadSaving) return;
+    setLeadSaving(true);
+    setLeadError("");
+    try {
+      const response = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...leadForm, source: "Website" }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save lead to Notion.");
+      setLeads(prev => [{ ...leadForm, id: Date.now(), status: "New", source: "Website", created: "Just now" }, ...prev]);
+      setLeadForm({ name: "", email: "", phone: "", interest: "", budget: "" });
+      setShowLeadModal(false);
+    } catch (error) {
+      setLeadError(error instanceof Error ? error.message : "Could not save lead.");
+    } finally {
+      setLeadSaving(false);
+    }
   }
 
   return <div className="min-h-screen bg-slate-50">
@@ -206,6 +224,6 @@ export default function Dashboard() {
         {active==="Viewings" && <section className="rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 p-5"><h2 className="font-semibold">Viewing requests</h2><p className="mt-1 text-xs text-slate-400">Review and approve proposed property visits.</p></div><div className="divide-y divide-slate-100">{viewings.map(v=><div key={v.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><div className="font-medium">{v.name}</div><div className="mt-1 text-sm text-slate-500">{v.property}</div><div className="mt-2 text-xs text-slate-400">{v.date} · {v.time}</div></div><div className="flex items-center gap-3"><span className="text-xs text-slate-500">{v.status}</span>{v.status==="Awaiting approval"&&<button onClick={()=>setViewings(prev=>prev.map(x=>x.id===v.id?{...x,status:"Confirmed"}:x))} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white">Approve</button>}</div></div>)}</div></section>}
       </div>
     </main>
-    {showLeadModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"><div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-center justify-between"><div><h2 className="text-lg font-semibold">Add a new lead</h2><p className="mt-1 text-xs text-slate-400">Capture a prospective customer enquiry.</p></div><button onClick={()=>setShowLeadModal(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><form onSubmit={addLead} className="mt-5 space-y-3">{[["name","Full name"],["email","Email address"],["phone","Phone number"],["interest","Property interest"],["budget","Budget range"]].map(([k,label])=><input key={k} required={k==="name"} value={leadForm[k as keyof typeof leadForm]} onChange={e=>setLeadForm(prev=>({...prev,[k]:e.target.value}))} placeholder={label} className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500"/>)}<div className="flex justify-end gap-2 pt-2"><button type="button" onClick={()=>setShowLeadModal(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm">Cancel</button><button type="submit" className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white">Save lead</button></div></form></div></div>}
+    {showLeadModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"><div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-center justify-between"><div><h2 className="text-lg font-semibold">Add a new lead</h2><p className="mt-1 text-xs text-slate-400">Capture a prospective customer enquiry.</p></div><button onClick={()=>setShowLeadModal(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><form onSubmit={addLead} className="mt-5 space-y-3">{leadError && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{leadError}</p>}{[["name","Full name"],["email","Email address"],["phone","Phone number"],["interest","Property interest"],["budget","Budget range"]].map(([k,label])=><input key={k} required={k==="name"} value={leadForm[k as keyof typeof leadForm]} onChange={e=>setLeadForm(prev=>({...prev,[k]:e.target.value}))} placeholder={label} className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500"/>)}<div className="flex justify-end gap-2 pt-2"><button type="button" onClick={()=>setShowLeadModal(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm">Cancel</button><button type="submit" disabled={leadSaving} className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60">{leadSaving ? "Saving…" : "Save lead"}</button></div></form></div></div>}
   </div>;
 }
