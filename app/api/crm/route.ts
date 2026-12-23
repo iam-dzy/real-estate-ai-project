@@ -122,8 +122,12 @@ export async function GET() {
     const leadsById = byId(leads);
     const propertiesById = byId(properties);
     crm.viewings = (crm.viewings ?? []).map((viewing) => {
-      const leadRelation = relationIds(viewing.Lead ?? viewing.Customer ?? viewing.Client);
-      const propertyRelation = relationIds(viewing.Property ?? viewing["Requested Property"]);
+      const relationEntry = (row: Record<string, unknown>, pattern: RegExp) =>
+        Object.entries(row).find(([key, value]) => pattern.test(key.toLowerCase()) && Array.isArray(value));
+      const leadRelation = relationIds(viewing.Lead ?? viewing.Customer ?? viewing.Client)
+        .concat(relationIds(relationEntry(viewing, /lead|customer|client/)?.[1])).filter((id, index, all) => all.indexOf(id) === index);
+      const propertyRelation = relationIds(viewing.Property ?? viewing["Requested Property"])
+        .concat(relationIds(relationEntry(viewing, /property|listing/)?.[1])).filter((id, index, all) => all.indexOf(id) === index);
       const relatedLead = leadRelation.map((id) => leadsById.get(id)).find(Boolean);
       const relatedProperty = propertyRelation.map((id) => propertiesById.get(id)).find(Boolean);
       const customerName = relatedLead
