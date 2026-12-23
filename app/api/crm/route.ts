@@ -98,7 +98,44 @@ export async function GET() {
     const entries = await Promise.all(
       Object.entries(DATABASES).map(async ([name, id]) => [name, await queryDatabase(id!, token)] as const)
     );
-    return NextResponse.json(Object.fromEntries(entries), {
+    const crm = Object.fromEntries(entries) as Record<string, Array<Record<string, unknown>>>;
+    const leads = crm.leads ?? [];
+    const properties = crm.properties ?? [];
+
+    const titleOf = (row: Record<string, unknown>, candidates: string[]) => {
+      for (const key of candidates) {
+        const value = row[key];
+        if (typeof value === "string" && value.trim()) return value.trim();
+      }
+      return "";
+    };
+    const relationIds = (value: unknown): string[] => Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === "string")
+      : [];
+    const byId = (rows: Array<Record<string, unknown>>) =>
+      new Map(rows.map((row) => [String(row.id), row]));
+
+    const leadsById = byId(leads);
+    const propertiesById = byId(properties);
+    crm.viewings = (crm.viewings ?? []).map((viewing) => {
+      const leadRelation = relationIds(viewing.Lead ?? viewing.Customer ?? viewing.Client);
+      const propertyRelation = relationIds(viewing.Property ?? viewing["Requested Property"]);
+      const relatedLead = leadRelation.map((id) => leadsById.get(id)).find(Boolean);
+      const relatedProperty = propertyRelation.map((id) => propertiesById.get(id)).find(Boolean);
+      const customerName = relatedLead
+        ? titleOf(relatedLead, ["Lead Name", "Name", "Title"])
+        : titleOf(viewing, ["Customer", "Customer Name", "Client Name", "Lead Name"]);
+      const propertyName = relatedProperty
+        ? titleOf(relatedProperty, ["Property Name", "Name", "Title"])
+        : titleOf(viewing, ["Property Name", "Requested Property Name"]);
+      return {
+        ...viewing,
+        Customer: customerName || (leadRelation.length ? "Linked lead" : ""),
+        Property: propertyName || (propertyRelation.length ? "Linked property" : ""),
+      };
+    });
+
+    return NextResponse.json(crm, {
       headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {
