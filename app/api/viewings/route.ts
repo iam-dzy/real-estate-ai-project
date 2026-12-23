@@ -122,7 +122,7 @@ export async function PATCH(request: Request) {
       console.error("Notion viewing review failed:", result);
       return NextResponse.json({ error: "Notion could not update this viewing request." }, { status: 502 });
     }
-    return NextResponse.json({ success: true, id: result.id, status: option.name });
+    return NextResponse.json({ success: true, id: result.id, status: statusName });
   } catch (error) {
     console.error("Viewing request review failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Unable to update viewing request." }, { status: 500 });
