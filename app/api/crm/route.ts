@@ -79,7 +79,11 @@ async function queryDatabase(databaseId: string, token: string) {
     const properties = Object.fromEntries(
       Object.entries(page.properties ?? {}).map(([name, value]) => [name, readValue(value)])
     );
-    return { id: page.id, createdAt: page.created_time, ...properties };
+    const pageTitle = Object.entries(page.properties ?? {}).find(([, value]) => value.type === "title");
+    const titleText = pageTitle
+      ? (pageTitle[1].title ?? []).map((part) => part.plain_text ?? "").join("")
+      : "";
+    return { id: page.id, createdAt: page.created_time, title: titleText, ...properties };
   });
 }
 
