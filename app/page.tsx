@@ -1,0 +1,99 @@
+ "use client";
+
+import { useMemo, useState } from "react";
+import {
+  Activity, ArrowDownRight, ArrowUpRight, Bell, Building2, CalendarDays,
+  Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Home, Menu,
+  MessageCircle, MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck,
+  SlidersHorizontal, Sparkles, Users, X, BedDouble, Bath, MapPin
+} from "lucide-react";
+
+type Lead = { id: number; name: string; email: string; phone: string; interest: string; budget: string; status: "New" | "Contacted" | "Qualified" | "Viewing"; source: string; created: string };
+type Property = { id: number; name: string; location: string; price: string; beds: number; baths: number; area: string; status: string; tone: string };
+type ChatMessage = { role: "assistant" | "user"; text: string };
+
+const initialLeads: Lead[] = [
+  { id: 1, name: "Ama Mensah", email: "ama.mensah@example.com", phone: "+233 24 555 0182", interest: "Modern 3-bedroom apartment", budget: "GH₵ 1.2M – 1.5M", status: "Qualified", source: "Website", created: "Today, 9:42 AM" },
+  { id: 2, name: "Kwame Asante", email: "kwame.asante@example.com", phone: "+233 55 318 2041", interest: "East Legon family home", budget: "GH₵ 2M – 2.5M", status: "Viewing", source: "WhatsApp", created: "Today, 8:15 AM" },
+  { id: 3, name: "Nana Osei", email: "nana.osei@example.com", phone: "+233 20 781 3320", interest: "2-bedroom apartment", budget: "GH₵ 800K – 1M", status: "Contacted", source: "Facebook", created: "Yesterday" },
+  { id: 4, name: "Esi Boateng", email: "esi.boateng@example.com", phone: "+233 27 401 1198", interest: "Luxury townhouse", budget: "GH₵ 3M+", status: "New", source: "Instagram", created: "Yesterday" },
+  { id: 5, name: "Daniel Owusu", email: "daniel.owusu@example.com", phone: "+233 50 220 9471", interest: "Land in Airport Residential", budget: "GH₵ 1M – 1.3M", status: "Qualified", source: "Website", created: "Dec 20" },
+];
+const properties: Property[] = [
+  { id: 1, name: "The Aurelia Residence", location: "East Legon, Accra", price: "GH₵ 1,450,000", beds: 3, baths: 3, area: "210 m²", status: "Available", tone: "from-amber-100 to-orange-200" },
+  { id: 2, name: "Palm Court Apartments", location: "Airport Residential, Accra", price: "GH₵ 980,000", beds: 2, baths: 2, area: "145 m²", status: "Available", tone: "from-slate-200 to-slate-300" },
+  { id: 3, name: "Cedar Grove Villas", location: "Cantonments, Accra", price: "GH₵ 2,800,000", beds: 4, baths: 4, area: "320 m²", status: "Viewing", tone: "from-emerald-100 to-teal-200" },
+];
+const initialMessages: ChatMessage[] = [
+  { role: "assistant", text: "Good morning! I’m your real estate AI assistant. I can help qualify enquiries, recommend matching properties and arrange viewings. What would you like to do?" },
+];
+
+const navItems = [
+  { key: "Overview", icon: Home }, { key: "AI Assistant", icon: Sparkles },
+  { key: "Leads", icon: Users }, { key: "Properties", icon: Building2 },
+  { key: "Viewings", icon: CalendarDays },
+];
+
+function StatusPill({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    New: "bg-sky-50 text-sky-700", Contacted: "bg-amber-50 text-amber-700",
+    Qualified: "bg-emerald-50 text-emerald-700", Viewing: "bg-violet-50 text-violet-700",
+    Available: "bg-emerald-50 text-emerald-700",
+  };
+  return <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${styles[status] || "bg-slate-100 text-slate-600"}`}>{status}</span>;
+}
+
+export default function Dashboard() {
+  const [active, setActive] = useState("Overview");
+  const [leads, setLeads] = useState(initialLeads);
+  const [messages, setMessages] = useState(initialMessages);
+  const [chatInput, setChatInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [showLeadModal, setShowLeadModal] = useState(false);
+  const [leadForm, setLeadForm] = useState({ name: "", email: "", phone: "", interest: "", budget: "" });
+  const [viewings, setViewings] = useState([{ id: 1, name: "Kwame Asante", property: "The Aurelia Residence", date: "Today", time: "2:30 PM", status: "Awaiting approval" }, { id: 2, name: "Ama Mensah", property: "Palm Court Apartments", date: "Tomorrow", time: "10:00 AM", status: "Confirmed" }]);
+  const filteredLeads = useMemo(() => leads.filter(l => [l.name,l.email,l.interest,l.source].join(" ").toLowerCase().includes(search.toLowerCase())), [leads, search]);
+  const stats = [{ label: "Total leads", value: String(leads.length), change: "+18.2%", icon: Users }, { label: "Active properties", value: "24", change: "+4 this month", icon: Building2 }, { label: "Viewings booked", value: String(viewings.length), change: "+12.5%", icon: CalendarDays }, { label: "Conversion rate", value: "8.6%", change: "+2.4%", icon: Activity }];
+
+  function sendMessage() {
+    const trimmed = chatInput.trim(); if (!trimmed) return;
+    setMessages(prev => [...prev, { role: "user", text: trimmed }, { role: "assistant", text: "Thanks for the details. I’ve captured the enquiry in this demo. Once we connect Gemini and the Notion CRM, I’ll be able to qualify this lead, search live property records and propose available viewing slots." }]);
+    setChatInput("");
+  }
+  function addLead(e: React.FormEvent) {
+    e.preventDefault();
+    if (!leadForm.name.trim()) return;
+    setLeads(prev => [{ ...leadForm, id: Date.now(), status: "New", source: "Manual entry", created: "Just now" }, ...prev]);
+    setLeadForm({ name: "", email: "", phone: "", interest: "", budget: "" }); setShowLeadModal(false);
+  }
+
+  return <div className="min-h-screen bg-slate-50">
+    <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-slate-200 bg-white lg:block">
+      <div className="flex h-20 items-center gap-3 border-b border-slate-100 px-7"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white"><Building2 size={21}/></div><div><div className="font-semibold tracking-tight">Estate<span className="text-emerald-600">AI</span></div><div className="text-[11px] text-slate-400">REAL ESTATE INTELLIGENCE</div></div></div>
+      <div className="px-4 pt-7"><div className="px-3 pb-3 text-[10px] font-semibold uppercase tracking-[.18em] text-slate-400">Workspace</div>{navItems.map(item => { const Icon=item.icon; return <button key={item.key} onClick={()=>setActive(item.key)} className={`mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm transition ${active===item.key?"bg-slate-900 text-white shadow-sm":"text-slate-500 hover:bg-slate-100 hover:text-slate-900"}`}><Icon size={18}/>{item.key}</button>})}</div>
+      <div className="absolute bottom-5 left-4 right-4 rounded-2xl bg-slate-50 p-4"><div className="flex items-center gap-2 text-sm font-medium"><ShieldCheck size={16} className="text-emerald-600"/> AI workspace secured</div><p className="mt-1 text-xs leading-5 text-slate-500">Your team’s enquiries, listings and viewing pipeline in one place.</p></div>
+    </aside>
+    <main className="lg:pl-64">
+      <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur md:px-9">
+        <div><div className="text-xs text-slate-400">Workspace / {active}</div><h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900">{active==="Overview"?"Good morning, Derrick":active}</h1></div>
+        <div className="flex items-center gap-3"><button className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500"><Bell size={18}/><span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500"/></button><div className="hidden h-9 w-px bg-slate-200 sm:block"/><div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">DF</div><div className="hidden sm:block"><div className="text-sm font-medium">Derrick Frimpong</div><div className="text-xs text-slate-400">Administrator</div></div><ChevronDown size={15} className="text-slate-400"/></div></div>
+      </header>
+      <div className="mx-auto max-w-[1500px] p-5 md:p-9">
+        {active==="Overview" && <div className="space-y-7">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><h2 className="text-2xl font-semibold tracking-tight">Your real estate command centre</h2><p className="mt-1 text-sm text-slate-500">A clear view of leads, listings and upcoming viewings.</p></div><button onClick={()=>setShowLeadModal(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700"><Plus size={17}/> Add new lead</button></div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map((s,i)=>{const Icon=s.icon;return <div key={s.label} className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-center justify-between"><span className="text-sm text-slate-500">{s.label}</span><span className="rounded-lg bg-slate-50 p-2 text-slate-500"><Icon size={18}/></span></div><div className="mt-4 flex items-end justify-between"><div className="text-3xl font-semibold tracking-tight">{s.value}</div><span className="text-xs font-medium text-emerald-700">{s.change}</span></div></div>})}</div>
+          <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+            <section className="rounded-2xl border border-slate-200 bg-white"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h3 className="font-semibold">Recent enquiries</h3><p className="mt-1 text-xs text-slate-400">Latest customer activity</p></div><button onClick={()=>setActive("Leads")} className="text-sm font-medium text-emerald-700">View all</button></div><div className="divide-y divide-slate-100">{leads.slice(0,4).map(l=><div key={l.id} className="flex items-center justify-between gap-3 p-4"><div className="min-w-0"><div className="truncate text-sm font-medium">{l.name}</div><div className="mt-1 truncate text-xs text-slate-400">{l.interest}</div></div><div className="flex shrink-0 flex-col items-end gap-2"><StatusPill status={l.status}/><span className="text-[11px] text-slate-400">{l.created}</span></div></div>)}</div></section>
+            <section className="rounded-2xl border border-slate-200 bg-white"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h3 className="font-semibold">Viewing pipeline</h3><p className="mt-1 text-xs text-slate-400">Upcoming property visits</p></div><CalendarDays size={18} className="text-slate-400"/></div><div className="space-y-4 p-5">{viewings.map(v=><div key={v.id} className="rounded-xl bg-slate-50 p-4"><div className="flex items-center justify-between"><span className="text-sm font-medium">{v.name}</span><span className="text-[11px] text-slate-500">{v.status}</span></div><div className="mt-1 text-xs text-slate-500">{v.property}</div><div className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Clock3 size={14}/>{v.date} · {v.time}</div>{v.status==="Awaiting approval"&&<button onClick={()=>setViewings(prev=>prev.map(x=>x.id===v.id?{...x,status:"Confirmed"}:x))} className="mt-3 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white">Approve viewing</button>}</div>)}</div></section>
+          </div>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-center justify-between"><div><h3 className="font-semibold">Featured properties</h3><p className="mt-1 text-xs text-slate-400">Selected listings from your portfolio</p></div><button onClick={()=>setActive("Properties")} className="text-sm font-medium text-emerald-700">Browse properties</button></div><div className="mt-4 grid gap-4 md:grid-cols-3">{properties.map(p=><div key={p.id} className="overflow-hidden rounded-xl border border-slate-100"><div className={`h-32 bg-gradient-to-br ${p.tone} p-4`}><div className="flex justify-end"><StatusPill status={p.status}/></div><Building2 size={35} className="mt-4 text-slate-600/50"/></div><div className="p-4"><div className="font-medium">{p.name}</div><div className="mt-1 flex items-center gap-1 text-xs text-slate-400"><MapPin size={12}/>{p.location}</div><div className="mt-3 font-semibold text-emerald-700">{p.price}</div><div className="mt-2 flex gap-3 text-xs text-slate-500"><span className="flex items-center gap-1"><BedDouble size={14}/>{p.beds} beds</span><span className="flex items-center gap-1"><Bath size={14}/>{p.baths} baths</span></div></div></div>)}</div></section>
+        </div>}
+        {active==="AI Assistant" && <div className="mx-auto max-w-4xl"><div className="mb-5 rounded-2xl bg-slate-900 p-6 text-white"><div className="flex items-center gap-2 text-emerald-300"><Sparkles size={18}/> ESTATEAI ASSISTANT</div><h2 className="mt-3 text-2xl font-semibold">Your real estate operations copilot</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Qualify enquiries, identify matching properties and coordinate viewings through one intelligent workspace.</p></div><div className="flex h-[520px] flex-col rounded-2xl border border-slate-200 bg-white"><div className="flex items-center gap-3 border-b border-slate-100 p-4"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><Sparkles size={20}/></div><div><div className="text-sm font-semibold">EstateAI Agent</div><div className="flex items-center gap-1 text-xs text-emerald-600"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Demo mode · integration pending</div></div></div><div className="flex-1 space-y-4 overflow-y-auto p-5">{messages.map((m,i)=><div key={i} className={`flex ${m.role==="user"?"justify-end":"justify-start"}`}><div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-6 ${m.role==="user"?"bg-slate-900 text-white":"bg-slate-100 text-slate-700"}`}>{m.text}</div></div>)}</div><div className="border-t border-slate-100 p-4"><div className="flex gap-2"><input value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&sendMessage()} placeholder="Ask about a lead, property or viewing..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500"/><button onClick={sendMessage} className="rounded-xl bg-slate-900 px-4 text-white"><Send size={18}/></button></div><p className="mt-2 text-center text-[11px] text-slate-400">Demo responses only. Gemini API connection will be added later.</p></div></div></div>}
+        {active==="Leads" && <section className="rounded-2xl border border-slate-200 bg-white"><div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center"><div><h2 className="font-semibold">Lead management</h2><p className="mt-1 text-xs text-slate-400">Manage and track potential buyers and tenants.</p></div><button onClick={()=>setShowLeadModal(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white"><Plus size={16}/> Add lead</button></div><div className="flex items-center gap-2 border-b border-slate-100 p-4"><Search size={17} className="text-slate-400"/><input value={search} onChange={e=>setSearch(e.target.value)} className="w-full text-sm outline-none" placeholder="Search leads by name, email or interest..."/></div><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400"><tr>{["Name","Interest","Budget","Source","Status","Added"].map(x=><th key={x} className="px-5 py-3 font-medium">{x}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{filteredLeads.map(l=><tr key={l.id}><td className="px-5 py-4"><div className="font-medium">{l.name}</div><div className="mt-1 text-xs text-slate-400">{l.email}</div></td><td className="px-5 py-4 text-slate-600">{l.interest}</td><td className="px-5 py-4">{l.budget}</td><td className="px-5 py-4 text-slate-500">{l.source}</td><td className="px-5 py-4"><StatusPill status={l.status}/></td><td className="px-5 py-4 text-slate-400">{l.created}</td></tr>)}</tbody></table></div></section>}
+        {active==="Properties" && <div><div className="mb-5"><h2 className="text-2xl font-semibold">Property portfolio</h2><p className="mt-1 text-sm text-slate-500">Explore listings and match them with qualified leads.</p></div><div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{properties.map(p=><article key={p.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className={`h-48 bg-gradient-to-br ${p.tone} p-5`}><div className="flex justify-between"><StatusPill status={p.status}/><button className="rounded-lg bg-white/60 p-2"><MoreHorizontal size={18}/></button></div><Building2 size={55} className="mt-12 text-slate-600/40"/></div><div className="p-5"><h3 className="font-semibold">{p.name}</h3><p className="mt-1 flex items-center gap-1 text-sm text-slate-400"><MapPin size={14}/>{p.location}</p><div className="mt-4 text-xl font-semibold text-emerald-700">{p.price}</div><div className="mt-4 flex gap-5 border-t border-slate-100 pt-4 text-sm text-slate-500"><span className="flex items-center gap-2"><BedDouble size={16}/>{p.beds} bedrooms</span><span className="flex items-center gap-2"><Bath size={16}/>{p.baths} bathrooms</span></div></div></article>)}</div></div>}
+        {active==="Viewings" && <section className="rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 p-5"><h2 className="font-semibold">Viewing requests</h2><p className="mt-1 text-xs text-slate-400">Review and approve proposed property visits.</p></div><div className="divide-y divide-slate-100">{viewings.map(v=><div key={v.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><div className="font-medium">{v.name}</div><div className="mt-1 text-sm text-slate-500">{v.property}</div><div className="mt-2 text-xs text-slate-400">{v.date} · {v.time}</div></div><div className="flex items-center gap-3"><span className="text-xs text-slate-500">{v.status}</span>{v.status==="Awaiting approval"&&<button onClick={()=>setViewings(prev=>prev.map(x=>x.id===v.id?{...x,status:"Confirmed"}:x))} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white">Approve</button>}</div></div>)}</div></section>}
+      </div>
+    </main>
+    {showLeadModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"><div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-center justify-between"><div><h2 className="text-lg font-semibold">Add a new lead</h2><p className="mt-1 text-xs text-slate-400">Capture a prospective customer enquiry.</p></div><button onClick={()=>setShowLeadModal(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><form onSubmit={addLead} className="mt-5 space-y-3">{[["name","Full name"],["email","Email address"],["phone","Phone number"],["interest","Property interest"],["budget","Budget range"]].map(([k,label])=><input key={k} required={k==="name"} value={leadForm[k as keyof typeof leadForm]} onChange={e=>setLeadForm(prev=>({...prev,[k]:e.target.value}))} placeholder={label} className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500"/>)}<div className="flex justify-end gap-2 pt-2"><button type="button" onClick={()=>setShowLeadModal(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm">Cancel</button><button type="submit" className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white">Save lead</button></div></form></div></div>}
+  </div>;
+}
