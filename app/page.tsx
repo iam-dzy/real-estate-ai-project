@@ -36,17 +36,17 @@ const navItems = [
 
 function renderAssistantText(text: string) {
   const renderInline = (line: string, key: string) => {
-    const parts = line.split(/(\\*\\*.*?\\*\\*)/g);
+    const parts = line.split(/(\*\*.*?\*\*)/g);
     return <p key={key} className="leading-6">{parts.map((part, index) => part.startsWith("**") && part.endsWith("**")
       ? <strong key={index} className="font-semibold text-slate-900">{part.slice(2, -2)}</strong>
       : <span key={index}>{part}</span>)}</p>;
   };
   return <div className="space-y-2.5">
-    {text.split("\\n").map((raw, index) => {
+    {text.split("\n").map((raw, index) => {
       const line = raw.trim();
       if (!line) return <div key={index} className="h-1" />;
-      if (/^[-•]\\s/.test(line)) return <div key={index} className="flex gap-2 pl-1"><span className="text-emerald-600">•</span><div className="min-w-0 flex-1">{renderInline(line.replace(/^[-•]\\s/, ""), "line")}</div></div>;
-      if (/^#{1,3}\\s/.test(line)) return <div key={index} className="pt-1 text-sm font-semibold text-slate-900">{line.replace(/^#{1,3}\\s/, "")}</div>;
+      if (/^[-•]\s/.test(line)) return <div key={index} className="flex gap-2 pl-1"><span className="text-emerald-600">•</span><div className="min-w-0 flex-1">{renderInline(line.replace(/^[-•]\s/, ""), "line")}</div></div>;
+      if (/^#{1,3}\s/.test(line)) return <div key={index} className="pt-1 text-sm font-semibold text-slate-900">{line.replace(/^#{1,3}\s/, "")}</div>;
       return renderInline(line, String(index));
     })}
   </div>;
