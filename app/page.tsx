@@ -133,8 +133,8 @@ export default function Dashboard() {
         if (Array.isArray(data.viewings)) {
           setViewings(data.viewings.map((row: Record<string, unknown>, index: number) => {
             const title = text(row.title);
-            const titleParts = title.split(/\\s+[—–-]\\s+/).map((part) => part.trim());
-            const dateEntry = Object.entries(row).find(([key, value]) => /date/i.test(key) && typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}/.test(value));
+            const titleParts = title.split(/\s+[—–-]\s+/).map((part) => part.trim());
+            const dateEntry = Object.entries(row).find(([key, value]) => /date/i.test(key) && typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value));
             const timeEntry = Object.entries(row).find(([key, value]) => /time/i.test(key) && typeof value === "string" && value.trim());
             return {
               id: text(row.id) || index + 1,
