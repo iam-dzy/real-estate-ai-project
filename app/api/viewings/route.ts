@@ -75,14 +75,24 @@ export async function PATCH(request: Request) {
     const dbResponse = await fetch(`https://api.notion.com/v1/databases/${databaseId}`, { headers, cache: "no-store" });
     if (!dbResponse.ok) return NextResponse.json({ error: "Could not read the Viewing Requests database schema." }, { status: 502 });
     const database = await dbResponse.json();
-    const schema = (database.properties ?? {}) as Record<string, SchemaProperty>;
-    const statusField = find(schema, ["viewing status", "status"], ["select", "status"]);
-    if (!statusField) return NextResponse.json({ error: "Add a Viewing Status select or status property to the Notion database." }, { status: 400 });
+    let schema = (database.properties ?? {}) as Record<string, SchemaProperty>;
+    let statusField = find(schema, ["viewing status", "status"], ["select", "status"]);
+
+    // Some Notion databases expose their current properties more reliably on the page itself.
+    if (!statusField) {
+      const pageResponse = await fetch(`https://api.notion.com/v1/pages/${input.id}`, { headers, cache: "no-store" });
+      if (pageResponse.ok) {
+        const page = await pageResponse.json();
+        schema = (page.properties ?? {}) as Record<string, SchemaProperty>;
+        statusField = find(schema, ["viewing status", "status"], ["select", "status"]);
+      }
+    }
+    if (!statusField) return NextResponse.json({ error: "EstateAI could not read the Viewing Status property from this Notion request. Please check that the request is in the connected Viewing Requests database." }, { status: 400 });
     const kind = statusField[1].type as "select" | "status";
     const options = statusField[1][kind]?.options ?? [];
     const candidates = input.status === "Approved" ? ["approved", "confirmed"] : ["rejected", "declined"];
     const option = options.find(item => candidates.includes(item.name.toLowerCase()));
-    if (!option) return NextResponse.json({ error: input.status === "Approved" ? "Add an Approved or Confirmed status option in Notion." : "Add a Rejected or Declined status option in Notion." }, { status: 400 });
+    if (!option) return NextResponse.json({ error: input.status === "Approved" ? "Add an Approved or Confirmed option to Viewing Status in Notion." : "Add a Rejected or Declined option to Viewing Status in Notion." }, { status: 400 });
     const update = await fetch(`https://api.notion.com/v1/pages/${input.id}`, {
       method: "PATCH", headers, body: JSON.stringify({ properties: { [statusField[0]]: { [kind]: { name: option.name } } } }), cache: "no-store"
     });
