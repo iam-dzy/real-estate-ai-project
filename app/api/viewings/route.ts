@@ -108,11 +108,14 @@ export async function PATCH(request: Request) {
     }
     const kind = statusField[1].type as "select" | "status";
     const options = statusField[1][kind]?.options ?? [];
-    const candidates = input.status === "Approved" ? ["approved", "confirmed"] : ["rejected", "declined"];
-    const option = options.find(item => candidates.includes(item.name.toLowerCase()));
-    if (!option) return NextResponse.json({ error: input.status === "Approved" ? "Add an Approved or Confirmed option to Viewing Status in Notion." : "Add a Rejected or Declined option to Viewing Status in Notion." }, { status: 400 });
+    const desiredName = input.status === "Approved" ? "Approved" : "Declined";
+    const acceptedNames = input.status === "Approved" ? ["approved", "confirmed"] : ["declined", "rejected"];
+    const option = options.find(item => acceptedNames.includes(norm(item.name)));
+    // Notion may omit option metadata from some page-level schemas. Try the known option name
+    // and let Notion validate it rather than blocking a valid update in the UI.
+    const statusName = option?.name ?? desiredName;
     const update = await fetch(`https://api.notion.com/v1/pages/${input.id}`, {
-      method: "PATCH", headers, body: JSON.stringify({ properties: { [statusField[0]]: { [kind]: { name: option.name } } } }), cache: "no-store"
+      method: "PATCH", headers, body: JSON.stringify({ properties: { [statusField[0]]: { [kind]: { name: statusName } } } }), cache: "no-store"
     });
     const result = await update.json();
     if (!update.ok) {
