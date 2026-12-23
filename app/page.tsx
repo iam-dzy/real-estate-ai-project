@@ -134,12 +134,14 @@ export default function Dashboard() {
           setViewings(data.viewings.map((row: Record<string, unknown>, index: number) => {
             const title = text(row.title);
             const titleParts = title.split(/\\s+[—–-]\\s+/).map((part) => part.trim());
+            const dateEntry = Object.entries(row).find(([key, value]) => /date/i.test(key) && typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}/.test(value));
+            const timeEntry = Object.entries(row).find(([key, value]) => /time/i.test(key) && typeof value === "string" && value.trim());
             return {
               id: text(row.id) || index + 1,
               name: text(pick(row, "Customer", "Customer Name", "Lead", "Client", "Name")) || titleParts[0] || "Viewing enquiry",
               property: text(pick(row, "Property", "Property Name", "Requested Property")) || titleParts.slice(1).join(" — ") || "Property to be confirmed",
-              date: text(pick(row, "Requested Date", "Viewing Date", "Date")) || "Date pending",
-              time: text(pick(row, "Requested Time", "Viewing Time", "Time")) || "Time pending",
+              date: text(pick(row, "Requested Date", "Viewing Date", "Date")) || text(dateEntry?.[1]) || "Date pending",
+              time: text(pick(row, "Requested Time", "Viewing Time", "Time")) || text(timeEntry?.[1]) || "Time pending",
               status: (() => { const raw = text(pick(row, "Viewing Status", "Status")).trim(); const normalized = raw.toLowerCase(); return !raw || normalized === "pending" || normalized.includes("awaiting") ? "Pending Approval" : normalized.includes("declin") || normalized.includes("reject") ? "Rejected" : normalized.includes("approv") || normalized.includes("confirm") ? "Approved" : raw; })(),
             };
           }));
