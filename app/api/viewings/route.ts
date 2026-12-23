@@ -87,7 +87,25 @@ export async function PATCH(request: Request) {
         statusField = find(schema, ["viewing status", "status"], ["select", "status"]);
       }
     }
-    if (!statusField) return NextResponse.json({ error: "EstateAI could not read the Viewing Status property from this Notion request. Please check that the request is in the connected Viewing Requests database." }, { status: 400 });
+    if (!statusField) {
+      const pageResponse = await fetch(`https://api.notion.com/v1/pages/${input.id}`, { headers, cache: "no-store" });
+      let pageDetails: { parent?: { database_id?: string; data_source_id?: string }; properties?: Record<string, SchemaProperty> } = {};
+      if (pageResponse.ok) pageDetails = await pageResponse.json();
+      const pageSchema = (pageDetails.properties ?? {}) as Record<string, SchemaProperty>;
+      const statusLike = Object.entries(pageSchema).find(([name, property]) => norm(name).includes("status") && ["select", "status"].includes(property.type));
+      if (statusLike) statusField = statusLike;
+      else {
+        const available = Object.entries(pageSchema).map(([name, property]) => `${name} (${property.type})`);
+        return NextResponse.json({
+          error: "EstateAI cannot find a Select or Status property on this viewing request.",
+          diagnostic: {
+            pageParentDatabaseId: pageDetails.parent?.database_id ?? null,
+            pageParentDataSourceId: pageDetails.parent?.data_source_id ?? null,
+            propertiesFound: available
+          }
+        }, { status: 400 });
+      }
+    }
     const kind = statusField[1].type as "select" | "status";
     const options = statusField[1][kind]?.options ?? [];
     const candidates = input.status === "Approved" ? ["approved", "confirmed"] : ["rejected", "declined"];
