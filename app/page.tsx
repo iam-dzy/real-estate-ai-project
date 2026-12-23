@@ -8,7 +8,7 @@ import {
   SlidersHorizontal, Sparkles, Users, X, BedDouble, Bath, MapPin
 } from "lucide-react";
 
-type Lead = { id: number; name: string; email: string; phone: string; interest: string; budget: string; status: "Pending Approval" | "Approved" | "Rejected" | "New" | "Contacted" | "Qualified" | "Viewing"; source: string; created: string };
+type Lead = { id: number | string; name: string; email: string; phone: string; interest: string; budget: string; status: "Pending Approval" | "Approved" | "Rejected" | "New" | "Contacted" | "Qualified" | "Viewing"; source: string; created: string };
 type Property = { id: number; name: string; location: string; price: string; beds: number; baths: number; area: string; status: string; tone: string };
 type ChatMessage = { role: "assistant" | "user"; text: string };
 type LeadDraft = { name: string; email: string; phone: string; interest: string; budget: string };
@@ -99,7 +99,7 @@ export default function Dashboard() {
             const status = text(pick(row, "Lead Status", "Status"));
             const normalizedStatus = status.toLowerCase().includes("reject") ? "Rejected" : status.toLowerCase().includes("approv") ? "Approved" : status.toLowerCase().includes("pending") || status.toLowerCase() === "new" ? "Pending Approval" : status.toLowerCase().includes("view") ? "Viewing" : status.toLowerCase().includes("qual") ? "Qualified" : status.toLowerCase().includes("contact") ? "Contacted" : "Pending Approval";
             return {
-              id: index + 1,
+              id: text(row.id) || index + 1,
               name: text(pick(row, "Lead Name", "Name", "Title")) || "Unnamed lead",
               email: text(pick(row, "Email")),
               phone: text(pick(row, "Phone Number", "Phone")),
