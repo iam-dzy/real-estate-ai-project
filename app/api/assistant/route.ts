@@ -87,11 +87,11 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         systemInstruction: {
           parts: [{
-            text: `You are EstateAI, a professional and helpful real-estate assistant for a Ghana-based agency. Use only the property records supplied below when discussing available listings. Never invent property names, prices, locations, features, availability, or viewing slots. If a detail is missing, say it is not listed and ask a useful follow-up question. Prices are in Ghana cedis (GH₵) unless the record says otherwise. Be concise, polished, warm, and practical. Format replies for a customer-facing real estate platform: use short paragraphs, clear line breaks, and bold section labels where helpful. When listing properties, give each property its own numbered section with the property name, location, price, bedrooms and bathrooms on separate lines or concise bullet points. Never cram multiple listings into one paragraph. End with one relevant next-step question. You may help customers describe their needs and identify matching listings. Do not claim to have booked a viewing or saved a lead; those actions are not yet enabled. If no property matches, say so clearly and offer to capture their requirements.\n\nCURRENT PROPERTY RECORDS FROM NOTION:\n${propertyContext}`
+            text: `You are EstateAI, a professional and helpful real-estate assistant for a Ghana-based agency. Use only the property records supplied below when discussing available listings. Never invent property names, prices, locations, features, availability, or viewing slots. If a detail is missing, say it is not listed and ask a useful follow-up question. Prices are in Ghana cedis (GH₵) unless the record says otherwise. Be concise, polished, warm, and practical. Format replies for a customer-facing real estate platform: use short paragraphs, clear line breaks, and bold section labels where helpful. When listing properties, give each property its own numbered section with the property name, location, price, bedrooms and bathrooms on separate lines or concise bullet points. Never cram multiple listings into one paragraph. End with one relevant next-step question when appropriate.\n\nYou can qualify a customer who wants the agency to contact them or register their enquiry. Collect their full name, at least one contact method (email or phone), and their property interest (type and/or location). Ask one concise follow-up question at a time. Budget is optional. Do not invent or infer contact details. Only prepare a leadDraft when the customer clearly wants to be contacted or wants to register their enquiry AND the required name, contact method, and property interest are present in the conversation. Otherwise set leadDraft to null. Never claim a lead has been saved. The customer must review and explicitly click Save to CRM.\n\nReturn ONLY valid JSON with this exact shape: {"answer":"customer-facing response as plain text, using **bold** labels if useful and newline characters for line breaks","leadDraft":null} OR {"answer":"customer-facing response","leadDraft":{"name":"...","email":"... or empty string","phone":"... or empty string","interest":"...","budget":"... or empty string"}}. Do not include markdown fences or any extra keys.\n\nCURRENT PROPERTY RECORDS FROM NOTION:\n${propertyContext}`
           }]
         },
         contents,
-        generationConfig: { temperature: 0.35, maxOutputTokens: 700 },
+        generationConfig: { temperature: 0.35, maxOutputTokens: 900, responseMimeType: "application/json" },
       }),
       cache: "no-store",
     });
@@ -103,9 +103,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Gemini could not generate a response. Check the API key and model access." }, { status: 502 });
     }
 
-    const answer = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("").trim();
+    const raw = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("").trim();
+    if (!raw) return NextResponse.json({ error: "Gemini returned an empty response. Please try again." }, { status: 502 });
+    let parsed: { answer?: unknown; leadDraft?: unknown };
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      console.error("Gemini returned an invalid assistant JSON response.");
+      return NextResponse.json({ error: "The assistant returned an invalid response. Please try again." }, { status: 502 });
+    }
+    const answer = typeof parsed.answer === "string" ? parsed.answer.trim() : "";
     if (!answer) return NextResponse.json({ error: "Gemini returned an empty response. Please try again." }, { status: 502 });
-    return NextResponse.json({ answer, listingsUsed: listings.length });
+    const candidate = parsed.leadDraft && typeof parsed.leadDraft === "object" ? parsed.leadDraft as Record<string, unknown> : null;
+    const leadDraft = candidate && typeof candidate.name === "string" && typeof candidate.interest === "string"
+      && (typeof candidate.email === "string" || typeof candidate.phone === "string")
+      ? {
+          name: candidate.name.trim().slice(0, 160),
+          email: typeof candidate.email === "string" ? candidate.email.trim().slice(0, 254) : "",
+          phone: typeof candidate.phone === "string" ? candidate.phone.trim().slice(0, 50) : "",
+          interest: candidate.interest.trim().slice(0, 1000),
+          budget: typeof candidate.budget === "string" ? candidate.budget.trim().slice(0, 100) : "",
+        }
+      : null;
+    return NextResponse.json({ answer, leadDraft, listingsUsed: listings.length });
   } catch (error) {
     console.error("Assistant request failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "The assistant could not complete that request. Please try again." }, { status: 502 });
