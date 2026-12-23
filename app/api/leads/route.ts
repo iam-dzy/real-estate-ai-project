@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     const statusEntry = findProperty(schema, ["lead status", "status"].map(normalize));
     if (statusEntry && ["select", "status"].includes(statusEntry[1].type)) {
       const options = statusEntry[1][statusEntry[1].type as "select" | "status"]?.options ?? [];
-      const newOption = options.find(option => option.name.toLowerCase() === "new");
+      const newOption = options.find(option => option.name.toLowerCase() === "pending approval") ?? options.find(option => option.name.toLowerCase() === "pending") ?? options.find(option => option.name.toLowerCase() === "new");
       if (newOption) properties[statusEntry[0]] = { [statusEntry[1].type]: { name: newOption.name } };
     }
 
@@ -123,5 +123,55 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Lead creation failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Unable to save the lead. Please try again." }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  const token = process.env.NOTION_API_KEY;
+  const databaseId = process.env.NOTION_LEADS_DB_ID;
+  if (!token || !databaseId) return NextResponse.json({ error: "Notion lead storage is not configured." }, { status: 500 });
+
+  try {
+    const input = await request.json() as { id?: string; status?: "Approved" | "Rejected" };
+    if (!input.id || !["Approved", "Rejected"].includes(input.status ?? "")) {
+      return NextResponse.json({ error: "A lead ID and valid review decision are required." }, { status: 400 });
+    }
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Notion-Version": "2022-06-28",
+      "Content-Type": "application/json",
+    };
+    const dbResponse = await fetch(`https://api.notion.com/v1/databases/${databaseId}`, { headers, cache: "no-store" });
+    if (!dbResponse.ok) return NextResponse.json({ error: "Could not read the Notion Leads database schema." }, { status: 502 });
+    const database = await dbResponse.json();
+    const schema = (database.properties ?? {}) as Record<string, PropertySchema>;
+    const statusEntry = findProperty(schema, ["lead status", "status"].map(normalize));
+    if (!statusEntry || !["select", "status"].includes(statusEntry[1].type)) {
+      return NextResponse.json({ error: "Add a Lead Status select or status property to the Notion Leads database." }, { status: 400 });
+    }
+    const kind = statusEntry[1].type as "select" | "status";
+    const options = statusEntry[1][kind]?.options ?? [];
+    const candidates = input.status === "Approved" ? ["approved", "qualified"] : ["rejected"];
+    const option = options.find(item => candidates.includes(item.name.toLowerCase()));
+    if (!option) {
+      return NextResponse.json({ error: input.status === "Approved"
+        ? "Add an Approved or Qualified option to the Notion Lead Status property."
+        : "Add a Rejected option to the Notion Lead Status property." }, { status: 400 });
+    }
+    const updateResponse = await fetch(`https://api.notion.com/v1/pages/${input.id}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ properties: { [statusEntry[0]]: { [kind]: { name: option.name } } } }),
+      cache: "no-store",
+    });
+    const result = await updateResponse.json();
+    if (!updateResponse.ok) {
+      console.error("Notion lead review update failed:", result);
+      return NextResponse.json({ error: "Notion could not update this lead. Please try again." }, { status: 502 });
+    }
+    return NextResponse.json({ success: true, id: result.id, status: option.name });
+  } catch (error) {
+    console.error("Lead review failed:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Unable to update the lead review decision." }, { status: 500 });
   }
 }
