@@ -137,7 +137,7 @@ export default function Dashboard() {
             property: text(pick(row, "Property")) || "Property to be confirmed",
             date: text(pick(row, "Requested Date", "Date")) || "Date pending",
             time: text(pick(row, "Requested Time", "Time")) || "Time pending",
-            status: text(pick(row, "Viewing Status", "Status")) || "Pending",
+            status: (() => { const raw = text(pick(row, "Viewing Status", "Status")).trim(); const normalized = raw.toLowerCase(); return !raw || normalized === "pending" || normalized.includes("awaiting") ? "Pending Approval" : normalized.includes("declin") || normalized.includes("reject") ? "Rejected" : normalized.includes("approv") || normalized.includes("confirm") ? "Approved" : raw; })(),
           })));
         }
         setCrmError("");
