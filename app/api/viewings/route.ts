@@ -36,9 +36,9 @@ export async function POST(request: Request) {
     if (customer) properties[customer[0]] = { rich_text: [{ text: { content: input.name.trim() } }] };
     const propertyField = find(schema, ["property", "property name", "requested property"], ["rich_text"]);
     if (propertyField) properties[propertyField[0]] = { rich_text: [{ text: { content: input.property.trim() } }] };
-    const dateField = find(schema, ["requested date", "viewing date", "date"], ["date"]);
+    const dateField = find(schema, ["requested date", "viewing date", "date"], ["date"]) ?? Object.entries(schema).find(([, property]) => property.type === "date");
     if (dateField) properties[dateField[0]] = { date: { start: input.date } };
-    const timeField = find(schema, ["requested time", "viewing time", "time"], ["rich_text"]);
+    const timeField = find(schema, ["requested time", "viewing time", "time"], ["rich_text", "title"]) ?? Object.entries(schema).find(([name, property]) => /time/i.test(name) && ["rich_text", "title"].includes(property.type));
     if (timeField) properties[timeField[0]] = { rich_text: [{ text: { content: input.time } }] };
     const statusField = find(schema, ["viewing status", "status"], ["select", "status"]);
     if (statusField) {
