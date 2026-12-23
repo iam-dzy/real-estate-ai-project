@@ -1,0 +1,99 @@
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type SchemaProperty = {
+  type: string;
+  select?: { options?: Array<{ name: string }> };
+  status?: { options?: Array<{ name: string }> };
+};
+
+const norm = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+const find = (schema: Record<string, SchemaProperty>, names: string[], types: string[]) =>
+  Object.entries(schema).find(([name, property]) => names.includes(norm(name)) && types.includes(property.type));
+
+export async function POST(request: Request) {
+  const token = process.env.NOTION_API_KEY;
+  const databaseId = process.env.NOTION_VIEWINGS_DB_ID;
+  if (!token || !databaseId) return NextResponse.json({ error: "Notion Viewing Requests database is not configured." }, { status: 500 });
+  try {
+    const input = await request.json() as { name?: string; property?: string; date?: string; time?: string };
+    if (!input.name?.trim() || !input.property?.trim() || !input.date || !input.time) {
+      return NextResponse.json({ error: "Customer, property, date and time are required." }, { status: 400 });
+    }
+    const headers = { Authorization: `Bearer ${token}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
+    const dbResponse = await fetch(`https://api.notion.com/v1/databases/${databaseId}`, { headers, cache: "no-store" });
+    if (!dbResponse.ok) return NextResponse.json({ error: "Could not read the Viewing Requests database schema." }, { status: 502 });
+    const database = await dbResponse.json();
+    const schema = (database.properties ?? {}) as Record<string, SchemaProperty>;
+    const properties: Record<string, unknown> = {};
+    const title = Object.entries(schema).find(([, property]) => property.type === "title");
+    if (!title) return NextResponse.json({ error: "Viewing Requests database has no title property." }, { status: 400 });
+    properties[title[0]] = { title: [{ text: { content: `${input.name.trim()} — ${input.property.trim()}` } }] };
+
+    const customer = find(schema, ["lead", "customer", "customer name", "client", "name"], ["rich_text"]);
+    if (customer) properties[customer[0]] = { rich_text: [{ text: { content: input.name.trim() } }] };
+    const propertyField = find(schema, ["property", "property name", "requested property"], ["rich_text"]);
+    if (propertyField) properties[propertyField[0]] = { rich_text: [{ text: { content: input.property.trim() } }] };
+    const dateField = find(schema, ["requested date", "viewing date", "date"], ["date"]);
+    if (dateField) properties[dateField[0]] = { date: { start: input.date } };
+    const timeField = find(schema, ["requested time", "viewing time", "time"], ["rich_text"]);
+    if (timeField) properties[timeField[0]] = { rich_text: [{ text: { content: input.time } }] };
+    const statusField = find(schema, ["viewing status", "status"], ["select", "status"]);
+    if (statusField) {
+      const kind = statusField[1].type as "select" | "status";
+      const options = statusField[1][kind]?.options ?? [];
+      const pending = options.find(option => ["pending approval", "pending", "awaiting approval"].includes(option.name.toLowerCase()));
+      if (pending) properties[statusField[0]] = { [kind]: { name: pending.name } };
+    }
+    const create = await fetch("https://api.notion.com/v1/pages", {
+      method: "POST", headers, body: JSON.stringify({ parent: { database_id: databaseId }, properties }), cache: "no-store"
+    });
+    const result = await create.json();
+    if (!create.ok) {
+      console.error("Notion viewing request creation failed:", result);
+      return NextResponse.json({ error: "Notion could not save the viewing request. Check the Viewing Requests database properties." }, { status: 502 });
+    }
+    return NextResponse.json({ success: true, id: result.id });
+  } catch (error) {
+    console.error("Viewing request creation failed:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Unable to create viewing request." }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  const token = process.env.NOTION_API_KEY;
+  const databaseId = process.env.NOTION_VIEWINGS_DB_ID;
+  if (!token || !databaseId) return NextResponse.json({ error: "Notion Viewing Requests database is not configured." }, { status: 500 });
+  try {
+    const input = await request.json() as { id?: string; status?: "Approved" | "Rejected" };
+    if (!input.id || !["Approved", "Rejected"].includes(input.status ?? "")) {
+      return NextResponse.json({ error: "Viewing request ID and a valid decision are required." }, { status: 400 });
+    }
+    const headers = { Authorization: `Bearer ${token}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
+    const dbResponse = await fetch(`https://api.notion.com/v1/databases/${databaseId}`, { headers, cache: "no-store" });
+    if (!dbResponse.ok) return NextResponse.json({ error: "Could not read the Viewing Requests database schema." }, { status: 502 });
+    const database = await dbResponse.json();
+    const schema = (database.properties ?? {}) as Record<string, SchemaProperty>;
+    const statusField = find(schema, ["viewing status", "status"], ["select", "status"]);
+    if (!statusField) return NextResponse.json({ error: "Add a Viewing Status select or status property to the Notion database." }, { status: 400 });
+    const kind = statusField[1].type as "select" | "status";
+    const options = statusField[1][kind]?.options ?? [];
+    const candidates = input.status === "Approved" ? ["approved", "confirmed"] : ["rejected", "declined"];
+    const option = options.find(item => candidates.includes(item.name.toLowerCase()));
+    if (!option) return NextResponse.json({ error: input.status === "Approved" ? "Add an Approved or Confirmed status option in Notion." : "Add a Rejected or Declined status option in Notion." }, { status: 400 });
+    const update = await fetch(`https://api.notion.com/v1/pages/${input.id}`, {
+      method: "PATCH", headers, body: JSON.stringify({ properties: { [statusField[0]]: { [kind]: { name: option.name } } } }), cache: "no-store"
+    });
+    const result = await update.json();
+    if (!update.ok) {
+      console.error("Notion viewing review failed:", result);
+      return NextResponse.json({ error: "Notion could not update this viewing request." }, { status: 502 });
+    }
+    return NextResponse.json({ success: true, id: result.id, status: option.name });
+  } catch (error) {
+    console.error("Viewing request review failed:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Unable to update viewing request." }, { status: 500 });
+  }
+}
