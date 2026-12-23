@@ -1,6 +1,6 @@
  "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Building2, CalendarDays,
   Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Home, Menu,
@@ -19,7 +19,7 @@ const initialLeads: Lead[] = [
   { id: 4, name: "Esi Boateng", email: "esi.boateng@example.com", phone: "+233 27 401 1198", interest: "Luxury townhouse", budget: "GH₵ 3M+", status: "New", source: "Instagram", created: "Yesterday" },
   { id: 5, name: "Daniel Owusu", email: "daniel.owusu@example.com", phone: "+233 50 220 9471", interest: "Land in Airport Residential", budget: "GH₵ 1M – 1.3M", status: "Qualified", source: "Website", created: "Dec 20" },
 ];
-const properties: Property[] = [
+const initialProperties: Property[] = [
   { id: 1, name: "The Aurelia Residence", location: "East Legon, Accra", price: "GH₵ 1,450,000", beds: 3, baths: 3, area: "210 m²", status: "Available", tone: "from-amber-100 to-orange-200" },
   { id: 2, name: "Palm Court Apartments", location: "Airport Residential, Accra", price: "GH₵ 980,000", beds: 2, baths: 2, area: "145 m²", status: "Available", tone: "from-slate-200 to-slate-300" },
   { id: 3, name: "Cedar Grove Villas", location: "Cantonments, Accra", price: "GH₵ 2,800,000", beds: 4, baths: 4, area: "320 m²", status: "Viewing", tone: "from-emerald-100 to-teal-200" },
@@ -46,12 +46,83 @@ function StatusPill({ status }: { status: string }) {
 export default function Dashboard() {
   const [active, setActive] = useState("Overview");
   const [leads, setLeads] = useState(initialLeads);
+  const [properties, setProperties] = useState(initialProperties);
   const [messages, setMessages] = useState(initialMessages);
   const [chatInput, setChatInput] = useState("");
   const [search, setSearch] = useState("");
   const [showLeadModal, setShowLeadModal] = useState(false);
   const [leadForm, setLeadForm] = useState({ name: "", email: "", phone: "", interest: "", budget: "" });
   const [viewings, setViewings] = useState([{ id: 1, name: "Kwame Asante", property: "The Aurelia Residence", date: "Today", time: "2:30 PM", status: "Awaiting approval" }, { id: 2, name: "Ama Mensah", property: "Palm Court Apartments", date: "Tomorrow", time: "10:00 AM", status: "Confirmed" }]);
+  const [crmLoading, setCrmLoading] = useState(true);
+  const [crmError, setCrmError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCrm() {
+      try {
+        const response = await fetch("/api/crm", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || data.error || "Could not load Notion CRM data.");
+        if (cancelled) return;
+
+        const text = (value: unknown) => value == null ? "" : String(value);
+        const pick = (row: Record<string, unknown>, ...keys: string[]) => {
+          for (const key of keys) if (row[key] != null && row[key] !== "") return row[key];
+          return "";
+        };
+
+        if (Array.isArray(data.leads)) {
+          setLeads(data.leads.map((row: Record<string, unknown>, index: number) => {
+            const status = text(pick(row, "Lead Status", "Status"));
+            const normalizedStatus = status.toLowerCase().includes("view") ? "Viewing" : status.toLowerCase().includes("qual") ? "Qualified" : status.toLowerCase().includes("contact") ? "Contacted" : "New";
+            return {
+              id: index + 1,
+              name: text(pick(row, "Lead Name", "Name", "Title")) || "Unnamed lead",
+              email: text(pick(row, "Email")),
+              phone: text(pick(row, "Phone Number", "Phone")),
+              interest: [pick(row, "Preferred Property Type", "Property Type"), pick(row, "Preferred Location", "Location")].filter(Boolean).map(text).join(" · ") || text(pick(row, "Notes")) || "Property enquiry",
+              budget: pick(row, "Budget") ? "GH₵ " + Number(pick(row, "Budget")).toLocaleString() : "Not specified",
+              status: normalizedStatus,
+              source: text(pick(row, "Lead Source", "Source")) || "Not specified",
+              created: "Notion CRM",
+            } as Lead;
+          }));
+        }
+
+        if (Array.isArray(data.properties)) {
+          setProperties(data.properties.map((row: Record<string, unknown>, index: number) => ({
+            id: index + 1,
+            name: text(pick(row, "Property Name", "Name", "Title")) || "Unnamed property",
+            location: text(pick(row, "Location")) || "Location not specified",
+            price: pick(row, "Price") ? "GH₵ " + Number(pick(row, "Price")).toLocaleString() : "Price on request",
+            beds: Number(pick(row, "Bedrooms") || 0),
+            baths: Number(pick(row, "Bathrooms") || 0),
+            area: pick(row, "Area (m²)") ? text(pick(row, "Area (m²)")) + " m²" : "",
+            status: text(pick(row, "Status")) || "Unlisted",
+            tone: ["from-amber-100 to-orange-200", "from-slate-200 to-slate-300", "from-emerald-100 to-teal-200"][index % 3],
+          })));
+        }
+
+        if (Array.isArray(data.viewings)) {
+          setViewings(data.viewings.map((row: Record<string, unknown>, index: number) => ({
+            id: index + 1,
+            name: text(pick(row, "Lead", "Customer")) || "Viewing enquiry",
+            property: text(pick(row, "Property")) || "Property to be confirmed",
+            date: text(pick(row, "Requested Date", "Date")) || "Date pending",
+            time: text(pick(row, "Requested Time", "Time")) || "Time pending",
+            status: text(pick(row, "Viewing Status", "Status")) || "Pending",
+          })));
+        }
+        setCrmError("");
+      } catch (error) {
+        if (!cancelled) setCrmError(error instanceof Error ? error.message : "Notion connection failed.");
+      } finally {
+        if (!cancelled) setCrmLoading(false);
+      }
+    }
+    loadCrm();
+    return () => { cancelled = true; };
+  }, []);
   const filteredLeads = useMemo(() => leads.filter(l => [l.name,l.email,l.interest,l.source].join(" ").toLowerCase().includes(search.toLowerCase())), [leads, search]);
   const stats = [{ label: "Total leads", value: String(leads.length), change: "+18.2%", icon: Users }, { label: "Active properties", value: "24", change: "+4 this month", icon: Building2 }, { label: "Viewings booked", value: String(viewings.length), change: "+12.5%", icon: CalendarDays }, { label: "Conversion rate", value: "8.6%", change: "+2.4%", icon: Activity }];
 
@@ -75,7 +146,7 @@ export default function Dashboard() {
     </aside>
     <main className="lg:pl-64">
       <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur md:px-9">
-        <div><div className="text-xs text-slate-400">Workspace / {active}</div><h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900">{active==="Overview"?"Good morning, Derrick":active}</h1></div>
+        <div><div className="flex items-center gap-2 text-xs text-slate-400">Workspace / {active}<span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${crmLoading ? "bg-amber-50 text-amber-700" : crmError ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{crmLoading ? "Connecting CRM…" : crmError ? "CRM connection issue" : "Notion CRM connected"}</span></div><h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900">{active==="Overview"?"Good morning, Derrick":active}</h1></div>
         <div className="flex items-center gap-3"><button className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500"><Bell size={18}/><span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500"/></button><div className="hidden h-9 w-px bg-slate-200 sm:block"/><div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">DF</div><div className="hidden sm:block"><div className="text-sm font-medium">Derrick Frimpong</div><div className="text-xs text-slate-400">Administrator</div></div><ChevronDown size={15} className="text-slate-400"/></div></div>
       </header>
       <div className="mx-auto max-w-[1500px] p-5 md:p-9">
