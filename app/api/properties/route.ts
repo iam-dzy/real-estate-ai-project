@@ -73,8 +73,10 @@ export async function DELETE(request: Request) {
   try {
     const { id } = await request.json() as { id?: string };
     if (!id) return NextResponse.json({ error: "Property ID is required." }, { status: 400 });
-    await notion(`pages/${id}`, "PATCH", { archived: true });
-    return NextResponse.json({ success: true });
+    const fields = await schema();
+    if (!fields["Status"]) throw new Error("The Properties database needs a Status field to archive listings.");
+    await notion(`pages/${id}`, "PATCH", { properties: { Status: { [fields["Status"].type]: { name: "Archived" } } } });
+    return NextResponse.json({ success: true, status: "Archived" });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not archive property." }, { status: 500 });
   }
