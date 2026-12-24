@@ -119,7 +119,88 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Notion could not save this lead. Check the Leads database properties." }, { status: 502 });
     }
 
-    return NextResponse.json({ success: true, id: result.id, createdAt: result.created_time });
+    // Automatically assign the new lead to the best available agent.
+    // Matching uses the agent location/specialisation and current CRM workload.
+    let assignedAgentId: string | null = null;
+    let assignmentReason = "No suitable available agent was found; admin assignment is required."; 
+    const agentsDbId = process.env.NOTION_AGENTS_DB_ID;
+    const propertiesDbId = process.env.NOTION_PROPERTIES_DB_ID;
+    const viewingsDbId = process.env.NOTION_VIEWINGS_DB_ID;
+    const relationEntry = Object.entries(schema).find(([key, property]) =>
+      ["assignedagent", "agent", "assignedto"].includes(normalize(key)) && property.type === "relation"
+    );
+    if (agentsDbId && relationEntry) {
+      try {
+        const queryDb = async (id: string) => {
+          const response = await fetch(`https://api.notion.com/v1/databases/${id}/query`, {
+            method: "POST", headers, body: JSON.stringify({ page_size: 100 }), cache: "no-store",
+          });
+          if (!response.ok) return [];
+          const data = await response.json();
+          return (data.results ?? []) as Array<{ id: string; properties: Record<string, any> }>;
+        };
+        const [agentPages, leadPages, propertyPages, viewingPages] = await Promise.all([
+          queryDb(agentsDbId), queryDb(databaseId),
+          propertiesDbId ? queryDb(propertiesDbId) : Promise.resolve([]),
+          viewingsDbId ? queryDb(viewingsDbId) : Promise.resolve([]),
+        ]);
+        const readText = (value: any): string => {
+          if (!value) return "";
+          if (value.type === "title") return (value.title ?? []).map((part: any) => part.plain_text ?? "").join(" ");
+          if (value.type === "rich_text") return (value.rich_text ?? []).map((part: any) => part.plain_text ?? "").join(" ");
+          if (value.type === "select") return value.select?.name ?? "";
+          if (value.type === "status") return value.status?.name ?? "";
+          return "";
+        };
+        const readRelation = (page: { properties: Record<string, any> }) => {
+          const entry = Object.entries(page.properties ?? {}).find(([key, value]) =>
+            ["assignedagent", "agent", "assignedto"].includes(normalize(key)) && (value as any).type === "relation"
+          );
+          return ((entry?.[1] as any)?.relation ?? []).map((item: any) => item.id as string);
+        };
+        const countLoad = (pages: Array<{ properties: Record<string, any> }>, agentId: string) =>
+          pages.filter(page => readRelation(page).includes(agentId)).length;
+        const interest = (input.interest ?? "").toLowerCase();
+        const candidates = agentPages.map(page => {
+          const props = page.properties ?? {};
+          const title = Object.values(props).find((value: any) => value.type === "title") as any;
+          const agentName = (title?.title ?? []).map((part: any) => part.plain_text ?? "").join(" ");
+          const findText = (names: string[]) => {
+            const entry = Object.entries(props).find(([key, value]) => names.includes(normalize(key)) && ["rich_text", "select", "status"].includes((value as any).type));
+            return entry ? readText(entry[1]) .toLowerCase() : "";
+          };
+          const activeEntry = Object.entries(props).find(([key, value]) => normalize(key) === "active" && (value as any).type === "checkbox");
+          const isActive = activeEntry ? Boolean((activeEntry[1] as any).checkbox) : true;
+          const availability = findText(["availability"]);
+          const location = findText(["assignedlocations", "locations", "location"]);
+          const specialization = findText(["specialization", "speciality"]);
+          const workload = countLoad(leadPages, page.id) + countLoad(propertyPages, page.id) + countLoad(viewingPages, page.id);
+          const locationMatch = Boolean(location && location.split(/[,;|]/).some((part: string) => part.trim() && interest.includes(part.trim())));
+          const specializationMatch = Boolean(specialization && specialization.split(/[,;|]/).some((part: string) => part.trim() && interest.includes(part.trim())));
+          const score = (locationMatch ? 4 : 0) + (specializationMatch ? 3 : 0) - workload;
+          return { id: page.id, name: agentName, active: isActive, availability, score, workload };
+        }).filter(agent => agent.active && !["unavailable", "off duty", "inactive"].includes(agent.availability));
+        candidates.sort((left, right) => right.score - left.score || left.workload - right.workload || left.name.localeCompare(right.name));
+        if (candidates.length) {
+          assignedAgentId = candidates[0].id;
+          assignmentReason = `Automatically assigned to ${candidates[0].name || "the available agent"} based on matching details and workload.`;
+          const assignResponse = await fetch(`https://api.notion.com/v1/pages/${result.id}`, {
+            method: "PATCH", headers,
+            body: JSON.stringify({ properties: { [relationEntry[0]]: { relation: [{ id: assignedAgentId }] } } }),
+            cache: "no-store",
+          });
+          if (!assignResponse.ok) {
+            console.error("Automatic lead assignment failed:", await assignResponse.text());
+            assignedAgentId = null;
+            assignmentReason = "Lead saved, but automatic assignment could not be saved. Admin assignment is required.";
+          }
+        }
+      } catch (assignmentError) {
+        console.error("Automatic lead assignment could not be completed:", assignmentError instanceof Error ? assignmentError.message : assignmentError);
+      }
+    }
+
+    return NextResponse.json({ success: true, id: result.id, createdAt: result.created_time, assignedAgentId, assignmentReason });
   } catch (error) {
     console.error("Lead creation failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Unable to save the lead. Please try again." }, { status: 500 });
