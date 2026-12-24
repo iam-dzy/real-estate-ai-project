@@ -80,7 +80,6 @@ export async function POST(request: Request) {
     let assignmentReason = "No suitable available agent was found; admin assignment is required.";
     const agentRelation = find(schema, ["assigned agent", "agent", "assigned to"], ["relation"]);
     const agentsDbId = process.env.NOTION_AGENTS_DB_ID;
-    const propertiesDbId = process.env.NOTION_PROPERTIES_DB_ID;
     if (agentRelation && agentsDbId) {
       try {
         const queryDb = async (id: string) => {
