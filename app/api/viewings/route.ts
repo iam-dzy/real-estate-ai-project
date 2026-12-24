@@ -74,6 +74,72 @@ export async function POST(request: Request) {
         if (match) properties[leadRelation[0]] = { relation: [{ id: match.id }] };
       }
     }
+    // Automatically assign the viewing to the property's agent, then the lead's agent,
+    // and finally the available agent with the lightest current workload.
+    let assignedAgentId: string | null = null;
+    let assignmentReason = "No suitable available agent was found; admin assignment is required.";
+    const agentRelation = find(schema, ["assigned agent", "agent", "assigned to"], ["relation"]);
+    const agentsDbId = process.env.NOTION_AGENTS_DB_ID;
+    const propertiesDbId = process.env.NOTION_PROPERTIES_DB_ID;
+    if (agentRelation && agentsDbId) {
+      try {
+        const queryDb = async (id: string) => {
+          const response = await fetch(`https://api.notion.com/v1/databases/${id}/query`, {
+            method: "POST", headers, body: JSON.stringify({ page_size: 100 }), cache: "no-store"
+          });
+          if (!response.ok) return [];
+          const data = await response.json();
+          return (data.results ?? []) as Array<{ id: string; properties: Record<string, any> }>;
+        };
+        const [agentPages, propertyPages, viewingPages] = await Promise.all([
+          queryDb(agentsDbId),
+          propertiesDbId ? queryDb(propertiesDbId) : Promise.resolve([]),
+          queryDb(databaseId)
+        ]);
+        const relationIds = (page: { properties: Record<string, any> }, names: string[]) => {
+          const entry = Object.entries(page.properties ?? {}).find(([key, value]) =>
+            names.includes(norm(key)) && (value as any).type === "relation"
+          );
+          return ((entry?.[1] as any)?.relation ?? []).map((item: any) => item.id as string);
+        };
+        const propertyId = propertyRelation && (properties[propertyRelation[0]] as any)?.relation?.[0]?.id;
+        const leadId = leadRelation && (properties[leadRelation[0]] as any)?.relation?.[0]?.id;
+        const propertyPage = propertyId ? propertyPages.find(page => page.id === propertyId) : undefined;
+        const leadPagesDbId = process.env.NOTION_LEADS_DB_ID;
+        const leadPages = leadId && leadPagesDbId ? await queryDb(leadPagesDbId) : [];
+        const leadPage = leadId ? leadPages.find(page => page.id === leadId) : undefined;
+        const preferredId = propertyPage ? relationIds(propertyPage, ["assignedagent", "agent", "assignedto"])[0]
+          : leadPage ? relationIds(leadPage, ["assignedagent", "agent", "assignedto"])[0] : undefined;
+
+        const readText = (value: any): string => {
+          if (!value) return "";
+          if (value.type === "title") return (value.title ?? []).map((part: any) => part.plain_text ?? "").join(" ");
+          if (value.type === "rich_text") return (value.rich_text ?? []).map((part: any) => part.plain_text ?? "").join(" ");
+          if (value.type === "select" || value.type === "status") return value[value.type]?.name ?? "";
+          return "";
+        };
+        const workload = (agentId: string) =>
+          propertyPages.filter(page => relationIds(page, ["assignedagent", "agent", "assignedto"]).includes(agentId)).length +
+          viewingPages.filter(page => relationIds(page, ["assignedagent", "agent", "assignedto"]).includes(agentId)).length;
+        const candidates = agentPages.map(page => {
+          const props = page.properties ?? {};
+          const titleValue = Object.values(props).find((value: any) => value.type === "title") as any;
+          const name = (titleValue?.title ?? []).map((part: any) => part.plain_text ?? "").join(" ");
+          const activeEntry = Object.entries(props).find(([key, value]) => norm(key) === "active" && (value as any).type === "checkbox");
+          const availabilityEntry = Object.entries(props).find(([key, value]) => norm(key) === "availability" && ["rich_text", "select", "status"].includes((value as any).type));
+          const availability = availabilityEntry ? readText(availabilityEntry[1]) : "";
+          return { id: page.id, name, active: activeEntry ? Boolean((activeEntry[1] as any).checkbox) : true, availability, workload: workload(page.id) };
+        }).filter(agent => agent.active && !["unavailable", "off duty", "inactive", "on leave"].includes(agent.availability.toLowerCase()));
+        const chosen = candidates.find(agent => agent.id === preferredId) ?? candidates.sort((a, b) => a.workload - b.workload || a.name.localeCompare(b.name))[0];
+        if (chosen) {
+          assignedAgentId = chosen.id;
+          assignmentReason = `Automatically assigned to ${chosen.name || "an available agent"}.`;
+          properties[agentRelation[0]] = { relation: [{ id: chosen.id }] };
+        }
+      } catch (assignmentError) {
+        console.error("Automatic viewing assignment could not be completed:", assignmentError instanceof Error ? assignmentError.message : assignmentError);
+      }
+    }
     const dateField = find(schema, ["requested date", "viewing date", "date"], ["date"]) ?? Object.entries(schema).find(([, property]) => property.type === "date");
     if (dateField) properties[dateField[0]] = { date: { start: input.date } };
     const timeField = find(schema, ["requested time", "viewing time", "time"], ["rich_text", "title"]) ?? Object.entries(schema).find(([name, property]) => /time/i.test(name) && ["rich_text", "title"].includes(property.type));
@@ -93,7 +159,7 @@ export async function POST(request: Request) {
       console.error("Notion viewing request creation failed:", result);
       return NextResponse.json({ error: "Notion could not save the viewing request. Check the Viewing Requests database properties." }, { status: 502 });
     }
-    return NextResponse.json({ success: true, id: result.id });
+    return NextResponse.json({ success: true, id: result.id, assignedAgentId, assignmentReason });
   } catch (error) {
     console.error("Viewing request creation failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Unable to create viewing request." }, { status: 500 });
