@@ -126,6 +126,7 @@ export async function GET() {
         Object.entries(row).find(([key, value]) => pattern.test(key.toLowerCase()) && Array.isArray(value));
       const leadRelation = relationIds(viewing.Lead ?? viewing.Customer ?? viewing.Client)
         .concat(relationIds(relationEntry(viewing, /lead|customer|client/)?.[1])).filter((id, index, all) => all.indexOf(id) === index);
+      const agentRelation = relationIds(viewing["Assigned Agent"] ?? viewing.Agent ?? viewing["Assigned To"]);
       const propertyRelation = relationIds(viewing.Property ?? viewing["Requested Property"])
         .concat(relationIds(relationEntry(viewing, /property|listing/)?.[1])).filter((id, index, all) => all.indexOf(id) === index);
       const relatedLead = leadRelation.map((id) => leadsById.get(id)).find(Boolean);
@@ -140,6 +141,7 @@ export async function GET() {
         ...viewing,
         Customer: customerName || (leadRelation.length ? "Linked lead" : ""),
         Property: propertyName || (propertyRelation.length ? "Linked property" : ""),
+        AssignedAgent: agentRelation,
       };
     });
 
