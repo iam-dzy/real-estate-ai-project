@@ -128,3 +128,35 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Unable to update viewing request." }, { status: 500 });
   }
 }
+
+export async function GET() {
+  const token = process.env.NOTION_API_KEY;
+  const databaseId = process.env.NOTION_VIEWINGS_DB_ID;
+  if (!token || !databaseId) return NextResponse.json({ error: "Notion Viewing Requests database is not configured." }, { status: 500 });
+  try {
+    const headers = { Authorization: `Bearer ${token}`, "Notion-Version": "2022-06-28" };
+    const [dbResponse, queryResponse] = await Promise.all([
+      fetch(`https://api.notion.com/v1/databases/${databaseId}`, { headers, cache: "no-store" }),
+      fetch(`https://api.notion.com/v1/databases/${databaseId}/query`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ page_size: 10, sorts: [{ timestamp: "created_time", direction: "descending" }] }), cache: "no-store" })
+    ]);
+    if (!dbResponse.ok || !queryResponse.ok) return NextResponse.json({ error: "Could not inspect Notion viewing schema and records." }, { status: 502 });
+    const db = await dbResponse.json();
+    const data = await queryResponse.json();
+    const schema = Object.entries(db.properties ?? {}).map(([name, property]: [string, any]) => ({ name, type: property.type }));
+    const records = (data.results ?? []).map((page: any) => ({
+      id: page.id,
+      fields: Object.entries(page.properties ?? {}).map(([name, value]: [string, any]) => ({
+        name, type: value.type,
+        hasValue: value.type === "date" ? Boolean(value.date?.start) :
+          value.type === "rich_text" ? Boolean(value.rich_text?.length) :
+          value.type === "title" ? Boolean(value.title?.length) :
+          value.type === "select" ? Boolean(value.select?.name) :
+          value.type === "status" ? Boolean(value.status?.name) :
+          value.type === "relation" ? Boolean(value.relation?.length) : false
+      }))
+    }));
+    return NextResponse.json({ schema, records }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ error: "Unable to inspect Notion viewing fields." }, { status: 500 });
+  }
+}
