@@ -94,10 +94,8 @@ export async function POST(request: Request) {
     // Set the first follow-up deadline automatically for every new lead.
     // Agents can then see which enquiries need attention in the CRM.
     const followUpEntry = findProperty(schema, ["next follow-up", "follow-up date", "follow up date"].map(normalize), "date");
-    if (followUpEntry) {
-      const followUpAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      properties[followUpEntry[0]] = { date: { start: followUpAt.toISOString().slice(0, 10) } };
-    }
+    const followUpDate = followUpEntry ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10) : null;
+    if (followUpEntry && followUpDate) properties[followUpEntry[0]] = { date: { start: followUpDate } };
 
     const statusEntry = findProperty(schema, ["lead status", "status"].map(normalize));
     if (statusEntry && ["select", "status"].includes(statusEntry[1].type)) {
@@ -208,7 +206,7 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ success: true, id: result.id, createdAt: result.created_time, assignedAgentId, assignmentReason });
+    return NextResponse.json({ success: true, id: result.id, createdAt: result.created_time, assignedAgentId, assignmentReason, followUpDate });
   } catch (error) {
     console.error("Lead creation failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Unable to save the lead. Please try again." }, { status: 500 });
