@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     // and finally the available agent with the lightest current workload.
     let assignedAgentId: string | null = null;
     let assignmentReason = "No suitable available agent was found; admin assignment is required.";
-    const agentRelation = find(schema, ["assigned agent", "agent", "assigned to"], ["relation"]);
+    const agentRelation = find(schema, ["assignedagent", "agent", "assignedto"], ["relation"]);
     const agentsDbId = process.env.NOTION_AGENTS_DB_ID;
     if (agentRelation && agentsDbId) {
       try {
