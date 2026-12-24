@@ -21,9 +21,9 @@ const initialLeads: Lead[] = [
   { id: 5, name: "Daniel Owusu", email: "daniel.owusu@example.com", phone: "+233 50 220 9471", interest: "Land in Airport Residential", budget: "GH₵ 1M – 1.3M", status: "Qualified", source: "Website", created: "Dec 20" },
 ];
 const initialProperties: Property[] = [
-  { id: 1, name: "The Aurelia Residence", location: "East Legon, Accra", price: "GH₵ 1,450,000", beds: 3, baths: 3, area: "210 m²", status: "Available", tone: "from-amber-100 to-orange-200" },
-  { id: 2, name: "Palm Court Apartments", location: "Airport Residential, Accra", price: "GH₵ 980,000", beds: 2, baths: 2, area: "145 m²", status: "Available", tone: "from-slate-200 to-slate-300" },
-  { id: 3, name: "Cedar Grove Villas", location: "Cantonments, Accra", price: "GH₵ 2,800,000", beds: 4, baths: 4, area: "320 m²", status: "Viewing", tone: "from-emerald-100 to-teal-200" },
+  { id: 1, name: "The Aurelia Residence", location: "East Legon, Accra", price: "GH₵ 1,450,000", beds: 3, baths: 3, area: "210 m²", status: "Available", tone: "from-amber-100 to-orange-200", propertyType: "Apartment", description: "" },
+  { id: 2, name: "Palm Court Apartments", location: "Airport Residential, Accra", price: "GH₵ 980,000", beds: 2, baths: 2, area: "145 m²", status: "Available", tone: "from-slate-200 to-slate-300", propertyType: "Apartment", description: "" },
+  { id: 3, name: "Cedar Grove Villas", location: "Cantonments, Accra", price: "GH₵ 2,800,000", beds: 4, baths: 4, area: "320 m²", status: "Viewing", tone: "from-emerald-100 to-teal-200", propertyType: "Villa", description: "" },
 ];
 const initialMessages: ChatMessage[] = [
   { role: "assistant", text: "Good morning! I’m your real estate AI assistant. I can help qualify enquiries, recommend matching properties and arrange viewings. What would you like to do?" },
