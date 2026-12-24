@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 type Lead = { id: number | string; name: string; email: string; phone: string; interest: string; budget: string; status: "Pending Approval" | "Approved" | "Rejected" | "New" | "Contacted" | "Qualified" | "Viewing"; source: string; created: string };
-type Property = { id: number | string; name: string; location: string; price: string; beds: number; baths: number; area: string; status: string; tone: string };
+type Property = { id: number | string; name: string; location: string; price: string; beds: number; baths: number; area: string; status: string; tone: string; propertyType: string; description: string };
 type ChatMessage = { role: "assistant" | "user"; text: string };
 type LeadDraft = { name: string; email: string; phone: string; interest: string; budget: string };
 
@@ -133,6 +133,8 @@ export default function Dashboard() {
             baths: Number(pick(row, "Bathrooms") || 0),
             area: pick(row, "Area (m²)") ? text(pick(row, "Area (m²)")) + " m²" : "",
             status: text(pick(row, "Status")) || "Unlisted",
+            propertyType: text(pick(row, "Property Type")) || "Apartment",
+            description: text(pick(row, "Description")),
             tone: ["from-amber-100 to-orange-200", "from-slate-200 to-slate-300", "from-emerald-100 to-teal-200"][index % 3],
           })));
         }
@@ -233,7 +235,7 @@ export default function Dashboard() {
       price: property.price.replace(/[^0-9.]/g, ""),
       beds: String(property.beds), baths: String(property.baths),
       area: property.area.replace(/[^0-9.]/g, ""), status: property.status,
-      propertyType: "Apartment", description: ""
+      propertyType: property.propertyType || "Apartment", description: property.description || ""
     } : { name: "", location: "", price: "", beds: "0", baths: "0", area: "", status: "Available", propertyType: "Apartment", description: "" });
     setPropertyModal(true);
   }
@@ -256,7 +258,7 @@ export default function Dashboard() {
       if (refresh.ok && Array.isArray(crm.properties)) {
         setProperties(crm.properties.map((row: Record<string, unknown>, index: number) => {
           const get = (...keys: string[]) => { for (const key of keys) if (row[key] != null) return row[key]; return ""; };
-          return { id: String(row.id || index + 1), name: String(get("Property Name", "Name", "Title") || "Unnamed property"), location: String(get("Location") || "Location not specified"), price: get("Price") !== "" ? "GH₵ " + Number(get("Price")).toLocaleString() : "Price on request", beds: Number(get("Bedrooms") || 0), baths: Number(get("Bathrooms") || 0), area: get("Area (m²)") ? String(get("Area (m²)")) + " m²" : "", status: String(get("Status") || "Unlisted"), tone: ["from-amber-100 to-orange-200", "from-slate-200 to-slate-300", "from-emerald-100 to-teal-200"][index % 3] };
+          return { id: String(row.id || index + 1), name: String(get("Property Name", "Name", "Title") || "Unnamed property"), location: String(get("Location") || "Location not specified"), price: get("Price") !== "" ? "GH₵ " + Number(get("Price")).toLocaleString() : "Price on request", beds: Number(get("Bedrooms") || 0), baths: Number(get("Bathrooms") || 0), area: get("Area (m²)") ? String(get("Area (m²)")) + " m²" : "", status: String(get("Status") || "Unlisted"), propertyType: String(get("Property Type") || "Apartment"), description: String(get("Description") || ""), tone: ["from-amber-100 to-orange-200", "from-slate-200 to-slate-300", "from-emerald-100 to-teal-200"][index % 3] };
         }));
       }
     } catch (error) {
