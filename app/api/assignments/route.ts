@@ -10,12 +10,12 @@ export async function PATCH(request: Request) {
   if (!token) return NextResponse.json({ error: "Notion connection is not configured." }, { status: 500 });
 
   try {
-    const input = await request.json() as { recordId?: string; agentId?: string; entity?: "property" | "lead" };
-    if (!input.recordId || !["property", "lead"].includes(input.entity ?? "")) {
+    const input = await request.json() as { recordId?: string; agentId?: string; entity?: "property" | "lead" | "viewing" };
+    if (!input.recordId || !["property", "lead", "viewing"].includes(input.entity ?? "")) {
       return NextResponse.json({ error: "A record, entity type and agent assignment are required." }, { status: 400 });
     }
 
-    const databaseId = input.entity === "property" ? process.env.NOTION_PROPERTIES_DB_ID : process.env.NOTION_LEADS_DB_ID;
+    const databaseId = input.entity === "property" ? process.env.NOTION_PROPERTIES_DB_ID : input.entity === "viewing" ? process.env.NOTION_VIEWINGS_DB_ID : process.env.NOTION_LEADS_DB_ID;
     if (!databaseId) return NextResponse.json({ error: "The selected Notion database is not configured." }, { status: 500 });
 
     const headers = { Authorization: `Bearer ${token}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
