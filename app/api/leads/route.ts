@@ -91,6 +91,14 @@ export async function POST(request: Request) {
       properties[locationEntry[0]] = { rich_text: [{ text: { content: input.interest.trim() } }] };
     }
 
+    // Set the first follow-up deadline automatically for every new lead.
+    // Agents can then see which enquiries need attention in the CRM.
+    const followUpEntry = findProperty(schema, ["next follow-up", "follow-up date", "follow up date"].map(normalize), "date");
+    if (followUpEntry) {
+      const followUpAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      properties[followUpEntry[0]] = { date: { start: followUpAt.toISOString().slice(0, 10) } };
+    }
+
     const statusEntry = findProperty(schema, ["lead status", "status"].map(normalize));
     if (statusEntry && ["select", "status"].includes(statusEntry[1].type)) {
       const options = statusEntry[1][statusEntry[1].type as "select" | "status"]?.options ?? [];
