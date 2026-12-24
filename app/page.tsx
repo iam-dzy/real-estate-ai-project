@@ -339,10 +339,9 @@ export default function Dashboard() {
   }
 
   async function assignAgent(entity: "property" | "lead", recordId: string | number, agentId: string) {
-    const setter = entity === "property" ? setProperties : setLeads;
-    const current = entity === "property" ? properties : leads;
-    const previous = current.find(item => item.id === recordId)?.assignedAgentId || "";
-    setter(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: agentId } : item) as never);
+    const previous = (entity === "property" ? properties : leads).find(item => item.id === recordId)?.assignedAgentId || "";
+    if (entity === "property") setProperties(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: agentId } : item));
+    else setLeads(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: agentId } : item));
     try {
       const response = await fetch("/api/assignments", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -351,7 +350,8 @@ export default function Dashboard() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not assign agent.");
     } catch (error) {
-      setter(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: previous } : item) as never);
+      if (entity === "property") setProperties(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: previous } : item));
+      else setLeads(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: previous } : item));
       window.alert(error instanceof Error ? error.message : "Could not assign agent.");
     }
   }
