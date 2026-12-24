@@ -32,10 +32,48 @@ export async function POST(request: Request) {
     if (!title) return NextResponse.json({ error: "Viewing Requests database has no title property." }, { status: 400 });
     properties[title[0]] = { title: [{ text: { content: `${input.name.trim()} — ${input.property.trim()}` } }] };
 
-    const customer = find(schema, ["lead", "customer", "customer name", "client", "name"], ["rich_text"]);
-    if (customer) properties[customer[0]] = { rich_text: [{ text: { content: input.name.trim() } }] };
-    const propertyField = find(schema, ["property", "property name", "requested property"], ["rich_text"]);
-    if (propertyField) properties[propertyField[0]] = { rich_text: [{ text: { content: input.property.trim() } }] };
+    const customerNotes = find(schema, ["customer notes", "customer", "customer name", "client name"], ["rich_text"]);
+    if (customerNotes) properties[customerNotes[0]] = { rich_text: [{ text: { content: input.name.trim() } }] };
+    const propertyText = find(schema, ["property name", "requested property"], ["rich_text"]);
+    if (propertyText) properties[propertyText[0]] = { rich_text: [{ text: { content: input.property.trim() } }] };
+
+    // Resolve the selected property to its actual Notion page and populate the relation.
+    const propertiesDbId = process.env.NOTION_PROPERTIES_DB_ID;
+    const propertyRelation = find(schema, ["property", "requested property"], ["relation"]);
+    if (propertiesDbId && propertyRelation) {
+      const propertyQuery = await fetch(`https://api.notion.com/v1/databases/${propertiesDbId}/query`, {
+        method: "POST", headers, body: JSON.stringify({ page_size: 100 }), cache: "no-store"
+      });
+      if (propertyQuery.ok) {
+        const propertyData = await propertyQuery.json();
+        const wanted = input.property.trim().toLowerCase();
+        const match = (propertyData.results ?? []).find((page: any) =>
+          Object.values(page.properties ?? {}).some((value: any) =>
+            value.type === "title" && (value.title ?? []).map((part: any) => part.plain_text ?? "").join("").trim().toLowerCase() === wanted
+          )
+        );
+        if (match) properties[propertyRelation[0]] = { relation: [{ id: match.id }] };
+      }
+    }
+
+    // Link an existing lead when one matches the submitted customer name.
+    const leadRelation = find(schema, ["lead", "customer", "client"], ["relation"]);
+    const leadsDbId = process.env.NOTION_LEADS_DB_ID;
+    if (leadsDbId && leadRelation) {
+      const leadQuery = await fetch(`https://api.notion.com/v1/databases/${leadsDbId}/query`, {
+        method: "POST", headers, body: JSON.stringify({ page_size: 100 }), cache: "no-store"
+      });
+      if (leadQuery.ok) {
+        const leadData = await leadQuery.json();
+        const wanted = input.name.trim().toLowerCase();
+        const match = (leadData.results ?? []).find((page: any) =>
+          Object.values(page.properties ?? {}).some((value: any) =>
+            value.type === "title" && (value.title ?? []).map((part: any) => part.plain_text ?? "").join("").trim().toLowerCase() === wanted
+          )
+        );
+        if (match) properties[leadRelation[0]] = { relation: [{ id: match.id }] };
+      }
+    }
     const dateField = find(schema, ["requested date", "viewing date", "date"], ["date"]) ?? Object.entries(schema).find(([, property]) => property.type === "date");
     if (dateField) properties[dateField[0]] = { date: { start: input.date } };
     const timeField = find(schema, ["requested time", "viewing time", "time"], ["rich_text", "title"]) ?? Object.entries(schema).find(([name, property]) => /time/i.test(name) && ["rich_text", "title"].includes(property.type));
