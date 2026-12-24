@@ -346,10 +346,15 @@ export default function Dashboard() {
     finally { setAgentSaving(false); }
   }
 
-  async function assignAgent(entity: "property" | "lead", recordId: string | number, agentId: string) {
-    const previous = (entity === "property" ? properties : leads).find(item => item.id === recordId)?.assignedAgentId || "";
+  async function assignAgent(entity: "property" | "lead" | "viewing", recordId: string | number, agentId: string) {
+    const previous = entity === "property"
+      ? properties.find(item => item.id === recordId)?.assignedAgentId || ""
+      : entity === "lead"
+        ? leads.find(item => item.id === recordId)?.assignedAgentId || ""
+        : viewings.find(item => item.id === recordId)?.assignedAgentId || "";
     if (entity === "property") setProperties(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: agentId } : item));
-    else setLeads(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: agentId } : item));
+    else if (entity === "lead") setLeads(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: agentId } : item));
+    else setViewings(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: agentId } : item));
     try {
       const response = await fetch("/api/assignments", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -359,7 +364,8 @@ export default function Dashboard() {
       if (!response.ok) throw new Error(data.error || "Could not assign agent.");
     } catch (error) {
       if (entity === "property") setProperties(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: previous } : item));
-      else setLeads(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: previous } : item));
+      else if (entity === "lead") setLeads(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: previous } : item));
+      else setViewings(prev => prev.map(item => item.id === recordId ? { ...item, assignedAgentId: previous } : item));
       window.alert(error instanceof Error ? error.message : "Could not assign agent.");
     }
   }
