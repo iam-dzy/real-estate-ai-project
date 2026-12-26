@@ -194,6 +194,23 @@ export default function Dashboard() {
   const pendingLeads = leads.filter(lead => lead.status === "Pending Approval").length;
   const availableProperties = activeProperties.filter(property => property.status.toLowerCase() === "available").length;
   const pendingViewings = viewings.filter(viewing => viewing.status === "Pending Approval").length;
+
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notifications = [
+    ...leads.filter(lead => lead.status === "Pending Approval").map(lead => ({
+      id: "lead-" + lead.id, kind: "lead" as const, title: "Lead approval required",
+      detail: lead.name + " · " + lead.interest, date: lead.created,
+    })),
+    ...viewings.filter(viewing => viewing.status === "Pending Approval").map(viewing => ({
+      id: "viewing-" + viewing.id, kind: "viewing" as const, title: "Viewing approval required",
+      detail: viewing.name + " · " + viewing.property, date: viewing.date + " · " + viewing.time,
+    })),
+    ...leads.filter(lead => lead.followUpDate && lead.status !== "Rejected" && new Date(lead.followUpDate + "T23:59:59").getTime() < Date.now()).map(lead => ({
+      id: "followup-" + lead.id, kind: "followup" as const, title: "Lead follow-up overdue",
+      detail: lead.name + " · Follow-up due " + new Date(lead.followUpDate + "T00:00:00").toLocaleDateString(),
+      date: lead.followUpDate,
+    })),
+  ];
   const approvedViewings = viewings.filter(viewing => viewing.status === "Approved").length;
   const stats = [
     { label: "Total leads", value: String(leads.length), detail: `${pendingLeads} awaiting review`, icon: Users },
@@ -450,7 +467,7 @@ export default function Dashboard() {
     <main className="lg:pl-64">
       <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur md:px-9">
         <div><div className="flex items-center gap-2 text-xs text-slate-400">Workspace / {active}<span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${crmLoading ? "bg-amber-50 text-amber-700" : crmError ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{crmLoading ? "Connecting CRM…" : crmError ? "CRM connection issue" : "Notion CRM connected"}</span></div><h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900">{active==="Overview"?"Good morning, Derrick":active}</h1></div>
-        <div className="flex items-center gap-3"><button className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500"><Bell size={18}/><span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500"/></button><div className="hidden h-9 w-px bg-slate-200 sm:block"/><div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">DF</div><div className="hidden sm:block"><div className="text-sm font-medium">Derrick Frimpong</div><div className="text-xs text-slate-400">Administrator</div></div><ChevronDown size={15} className="text-slate-400"/></div></div>
+        <div className="flex items-center gap-3"><div className="relative"><button aria-label="Open notifications" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(value=>!value)} className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500 hover:bg-slate-50"><Bell size={18}/>{notifications.length>0&&<span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">{notifications.length>9?"9+":notifications.length}</span>}</button>{notificationsOpen&&<div className="absolute right-0 top-12 z-40 w-[min(90vw,380px)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"><div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div><h3 className="text-sm font-semibold text-slate-900">Notifications</h3><p className="text-xs text-slate-400">{notifications.length} items need attention</p></div><button onClick={()=>setNotificationsOpen(false)} aria-label="Close notifications" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={16}/></button></div><div className="max-h-[min(65vh,420px)] overflow-y-auto">{notifications.length===0?<p className="p-5 text-sm text-slate-500">You’re all caught up. No pending approvals or overdue follow-ups.</p>:notifications.map(item=><button key={item.id} onClick={()=>{setActive(item.kind==="viewing"?"Viewings":"Leads");setNotificationsOpen(false);}} className="block w-full border-b border-slate-100 px-4 py-3 text-left last:border-0 hover:bg-slate-50"><div className="flex items-start gap-3"><span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${item.kind==="followup"?"bg-rose-500":"bg-amber-500"}`}/><span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-800">{item.title}</span><span className="mt-0.5 block text-xs text-slate-500">{item.detail}</span><span className="mt-1 block text-[11px] text-slate-400">{item.date}</span></span><ChevronRight size={15} className="mt-1 shrink-0 text-slate-300"/></div></button>)}</div></div>}</div><div className="hidden h-9 w-px bg-slate-200 sm:block"/><div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">DF</div><div className="hidden sm:block"><div className="text-sm font-medium">Derrick Frimpong</div><div className="text-xs text-slate-400">Administrator</div></div><ChevronDown size={15} className="text-slate-400"/></div></div>
       </header>
       <div className="mx-auto max-w-[1500px] p-5 md:p-9">
         {active==="Overview" && <div className="space-y-7">
