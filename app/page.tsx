@@ -128,7 +128,7 @@ export default function Dashboard() {
               budget: pick(row, "Budget") ? "GH₵ " + Number(pick(row, "Budget")).toLocaleString() : "Not specified",
               status: normalizedStatus,
               source: text(pick(row, "Lead Source", "Source")) || "Not specified",
-              created: "Notion CRM",
+              created: text(row.createdAt) ? new Date(text(row.createdAt)).toLocaleDateString() : "—",
             } as Lead;
           }));
         }
