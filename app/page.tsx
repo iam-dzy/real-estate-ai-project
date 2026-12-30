@@ -103,6 +103,8 @@ export default function Dashboard() {
   const [intelligenceError, setIntelligenceError] = useState("");
   const [briefing, setBriefing] = useState("");
   const [revoPanelOpen, setRevoPanelOpen] = useState(false);
+  const [suggestedActionBusy, setSuggestedActionBusy] = useState(false);
+  const [suggestedActionMessage, setSuggestedActionMessage] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -218,6 +220,11 @@ export default function Dashboard() {
     })),
   ];
   const approvedViewings = viewings.filter(viewing => viewing.status === "Approved").length;
+  const recommendedLead = leads.find(lead => lead.status !== "Rejected" && !lead.assignedAgentId);
+  const recommendedAgent = agents
+    .filter(agent => agent.active && !["unavailable", "off duty", "inactive", "on leave"].includes(agent.availability.toLowerCase()))
+    .map(agent => ({ ...agent, workload: leads.filter(item => item.assignedAgentId === agent.id).length + properties.filter(item => item.assignedAgentId === agent.id).length + viewings.filter(item => item.assignedAgentId === agent.id).length }))
+    .sort((a, b) => a.workload - b.workload || a.name.localeCompare(b.name))[0];
 
   const stats = [
     { label: "Total leads", value: String(leads.length), detail: `${pendingLeads} awaiting review`, icon: Users },
@@ -465,6 +472,27 @@ export default function Dashboard() {
     }
   }
 
+  async function approveSuggestedAssignment() {
+    if (!recommendedLead || !recommendedAgent || suggestedActionBusy) return;
+    setSuggestedActionBusy(true);
+    setSuggestedActionMessage("");
+    try {
+      const response = await fetch("/api/assignments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entity: "lead", recordId: recommendedLead.id, agentId: recommendedAgent.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not assign this lead.");
+      setLeads(previous => previous.map(lead => lead.id === recommendedLead.id ? { ...lead, assignedAgentId: recommendedAgent.id } : lead));
+      setSuggestedActionMessage(`${recommendedLead.name} has been assigned to ${recommendedAgent.name}.`);
+    } catch (error) {
+      setSuggestedActionMessage(error instanceof Error ? error.message : "The assignment could not be completed.");
+    } finally {
+      setSuggestedActionBusy(false);
+    }
+  }
+
   async function askRevoIntelligence(question: string) {
     const prompt = question.trim();
     if (!prompt || intelligenceLoading) return;
@@ -546,7 +574,7 @@ export default function Dashboard() {
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-6"><h3 className="font-semibold text-[#101C2C]">Operational priorities</h3><p className="mt-1 text-xs text-slate-400">Based on current CRM records</p><div className="mt-5 space-y-4">
               {[{title:"Review pending lead approvals",count:pendingLeads,detail:"New enquiries waiting for a decision",target:"Leads"},{title:"Review viewing requests",count:pendingViewings,detail:"Viewing requests awaiting approval",target:"Viewings"},{title:"Complete overdue follow-ups",count:leads.filter(lead=>lead.followUpDate && lead.status!=="Rejected" && new Date(lead.followUpDate+"T23:59:59").getTime()<Date.now()).length,detail:"Leads with a follow-up date in the past",target:"Leads"}].map(item=><button key={item.title} onClick={()=>setActive(item.target)} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 pb-4 text-left last:border-0 last:pb-0"><span><span className="block text-sm font-medium text-slate-800">{item.title}</span><span className="mt-1 block text-xs text-slate-400">{item.detail}</span></span><span className="rounded-lg bg-[#F5F4F0] px-3 py-2 text-sm font-semibold text-[#8B6B40]">{crmLoading?"—":item.count}</span></button>)}
-            </div><p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-400">RevoAI explains and recommends. Existing approval controls remain responsible for changing CRM records.</p></div>
+            </div><p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-400"><div className="mt-5 rounded-2xl border border-[#C5A46D]/40 bg-[#F5F4F0] p-4"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#8B6B40]"><ShieldCheck size={15}/> Manager approval action</div><h4 className="mt-2 text-sm font-semibold text-[#101C2C]">Suggested lead assignment</h4>{recommendedLead && recommendedAgent ? <><p className="mt-2 text-sm leading-6 text-slate-600">Assign <strong>{recommendedLead.name}</strong> to <strong>{recommendedAgent.name}</strong>, who currently has the lowest recorded workload among available agents.</p><p className="mt-1 text-xs text-slate-400">Lead: {recommendedLead.interest} · Agent workload: {recommendedAgent.workload} assigned records</p><button onClick={approveSuggestedAssignment} disabled={suggestedActionBusy} className="mt-3 rounded-xl bg-[#101C2C] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{suggestedActionBusy ? "Applying assignment…" : "Approve and assign lead"}</button></> : <p className="mt-2 text-sm text-slate-500">No unassigned leads with an eligible agent are currently available for this suggestion.</p>}{suggestedActionMessage && <p role="status" className="mt-3 rounded-lg bg-white p-3 text-xs text-slate-700">{suggestedActionMessage}</p>}</div><p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-400">RevoAI explains and recommends. This action requires your approval before the CRM record is changed.</p></p></div>
           </section>
         </div>}
         {active==="AI Assistant" && <div className="mx-auto max-w-4xl"><div className="mb-5 rounded-2xl bg-slate-900 p-6 text-white"><div className="flex items-center gap-2 text-emerald-300"><Sparkles size={18}/> REVOAI ASSISTANT</div><h2 className="mt-3 text-2xl font-semibold">Your real estate operations copilot</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Qualify enquiries, identify matching properties and coordinate viewings through one intelligent workspace.</p></div><div className="flex h-[520px] flex-col rounded-2xl border border-slate-200 bg-white"><div className="flex items-center gap-3 border-b border-slate-100 p-4"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><Sparkles size={20}/></div><div><div className="text-sm font-semibold">RevoAI Agent</div><div className="flex items-center gap-1 text-xs text-emerald-600"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Gemini AI · live property context</div></div></div><div className="flex-1 space-y-4 overflow-y-auto p-5">{messages.map((m,i)=><div key={i} className={`flex ${m.role==="user"?"justify-end":"justify-start"}`}><div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-6 ${m.role==="user"?"bg-slate-900 text-white":"bg-slate-100 text-slate-700"}`}>{m.role === "assistant" ? renderAssistantText(m.text) : m.text}</div></div>)}</div>{leadDraft && <div className="mx-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-emerald-900"><Check size={16}/> Lead ready for your review</div><p className="mt-1 text-xs text-emerald-800">Submit this enquiry for admin review. It will not be approved automatically.</p><div className="mt-3 space-y-1 text-sm text-slate-700"><div><span className="font-medium">Name:</span> {leadDraft.name}</div>{leadDraft.email && <div><span className="font-medium">Email:</span> {leadDraft.email}</div>}{leadDraft.phone && <div><span className="font-medium">Phone:</span> {leadDraft.phone}</div>}<div><span className="font-medium">Interest:</span> {leadDraft.interest}</div>{leadDraft.budget && <div><span className="font-medium">Budget:</span> {leadDraft.budget}</div>}</div><div className="mt-3 flex flex-wrap gap-2"><button onClick={saveAssistantLead} disabled={leadDraftSaving} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60">{leadDraftSaving ? "Submitting…" : "Submit Enquiry"}</button><button onClick={()=>setLeadDraft(null)} disabled={leadDraftSaving} className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-900">Discard</button></div></div>}{leadDraftStatus && <p className="px-5 text-xs text-emerald-700">{leadDraftStatus}</p>}{assistantLoading && <div className="flex justify-start"><div className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-500">Checking live listings and thinking…</div></div>}{assistantError && <p className="px-5 pb-2 text-xs text-rose-600">{assistantError}</p>}<div className="border-t border-slate-100 p-4"><div className="flex gap-2"><input value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&sendMessage()} placeholder="Ask about a lead, property or viewing..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500"/><button onClick={sendMessage} disabled={assistantLoading || !chatInput.trim()} className="rounded-xl bg-slate-900 px-4 text-white disabled:opacity-50"><Send size={18}/></button></div><p className="mt-2 text-center text-[11px] text-slate-400">Answers are generated by Gemini using current property records from Notion.</p></div></div></div>}
