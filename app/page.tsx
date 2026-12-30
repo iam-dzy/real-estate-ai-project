@@ -31,7 +31,7 @@ const initialMessages: ChatMessage[] = [
 ];
 
 const navItems = [
-  { key: "Overview", icon: Home }, { key: "AI Assistant", icon: Sparkles },
+  { key: "Overview", icon: Home }, { key: "Intelligence", icon: Activity }, { key: "AI Assistant", icon: Sparkles },
   { key: "Leads", icon: Users }, { key: "Properties", icon: Building2 },
   { key: "Viewings", icon: CalendarDays }, { key: "Agents", icon: Users },
 ];
@@ -97,6 +97,11 @@ export default function Dashboard() {
   const [crmError, setCrmError] = useState("");
   const [leadActionBusy, setLeadActionBusy] = useState<string | number | null>(null);
   const [leadActionError, setLeadActionError] = useState("");
+  const [intelligenceQuestion, setIntelligenceQuestion] = useState("");
+  const [intelligenceAnswer, setIntelligenceAnswer] = useState("");
+  const [intelligenceLoading, setIntelligenceLoading] = useState(false);
+  const [intelligenceError, setIntelligenceError] = useState("");
+  const [briefing, setBriefing] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -459,6 +464,46 @@ export default function Dashboard() {
     }
   }
 
+  async function askRevoIntelligence(question: string) {
+    const prompt = question.trim();
+    if (!prompt || intelligenceLoading) return;
+    setIntelligenceLoading(true);
+    setIntelligenceError("");
+    setIntelligenceAnswer("");
+    try {
+      const response = await fetch("/api/intelligence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: prompt,
+          currentPage: active,
+          metrics: {
+            totalLeads: leads.length,
+            pendingLeadApprovals: pendingLeads,
+            availableProperties,
+            activeProperties: activeProperties.length,
+            totalViewings: viewings.length,
+            pendingViewingApprovals: pendingViewings,
+            approvedViewings,
+            overdueFollowUps: leads.filter(lead => lead.followUpDate && lead.status !== "Rejected" && new Date(lead.followUpDate + "T23:59:59").getTime() < Date.now()).length,
+          },
+          leads: leads.map(({ name, interest, status, source, followUpDate, assignedAgentId }) => ({ name, interest, status, source, followUpDate, assignedAgentId })),
+          properties: properties.map(({ name, location, price, status, propertyType, assignedAgentId }) => ({ name, location, price, status, propertyType, assignedAgentId })),
+          viewings: viewings.map(({ name, property, date, time, status, assignedAgentId }) => ({ name, property, date, time, status, assignedAgentId })),
+          agents: agents.map(({ name, role, availability, active, specialization }) => ({ name, role, availability, active, specialization })),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "RevoEstate Intelligence could not respond.");
+      setIntelligenceAnswer(data.answer || "No analysis was returned.");
+      if (prompt.toLowerCase().includes("daily") || prompt.toLowerCase().includes("briefing")) setBriefing(data.answer || "");
+    } catch (error) {
+      setIntelligenceError(error instanceof Error ? error.message : "Unable to generate intelligence.");
+    } finally {
+      setIntelligenceLoading(false);
+    }
+  }
+
   return <div className="min-h-screen bg-slate-50">
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-slate-200 bg-white lg:block">
       <div className="flex h-20 items-center gap-3 border-b border-slate-100 px-7"><div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-300 bg-slate-900 text-lg font-semibold text-amber-300">R</div><div><div className="font-semibold tracking-tight text-slate-900">Revo<span className="text-amber-600">Estate</span></div><div className="text-[10px] font-medium tracking-[.14em] text-slate-400">INTELLIGENT PROPERTY OPERATIONS</div></div></div>
@@ -479,6 +524,29 @@ export default function Dashboard() {
             <section className="rounded-2xl border border-slate-200 bg-white"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h3 className="font-semibold">Viewing pipeline</h3><p className="mt-1 text-xs text-slate-400">Upcoming property visits</p></div><CalendarDays size={18} className="text-slate-400"/></div><div className="space-y-4 p-5">{viewings.map(v=><div key={v.id} className="rounded-xl bg-slate-50 p-4"><div className="flex items-center justify-between"><span className="text-sm font-medium">{v.name}</span><span className="text-[11px] text-slate-500">{v.status}</span></div><div className="mt-1 text-xs text-slate-500">{v.property}</div><div className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Clock3 size={14}/>{v.date} · {v.time}</div>{v.status==="Awaiting approval"&&<button onClick={()=>setViewings(prev=>prev.map(x=>x.id===v.id?{...x,status:"Confirmed"}:x))} className="mt-3 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white">Approve viewing</button>}</div>)}</div></section>
           </div>
           <section className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-center justify-between"><div><h3 className="font-semibold">Featured properties</h3><p className="mt-1 text-xs text-slate-400">Selected listings from your portfolio</p></div><button onClick={()=>setActive("Properties")} className="text-sm font-medium text-emerald-700">Browse properties</button></div><div className="mt-4 grid gap-4 md:grid-cols-3">{properties.map(p=><div key={p.id} className="overflow-hidden rounded-xl border border-slate-100"><div className={`h-32 bg-gradient-to-br ${p.tone} p-4`}><div className="flex justify-end"><StatusPill status={p.status}/></div><Building2 size={35} className="mt-4 text-slate-600/50"/></div><div className="p-4"><div className="font-medium">{p.name}</div><div className="mt-1 flex items-center gap-1 text-xs text-slate-400"><MapPin size={12}/>{p.location}</div><div className="mt-3 font-semibold text-emerald-700">{p.price}</div><div className="mt-2 flex gap-3 text-xs text-slate-500"><span className="flex items-center gap-1"><BedDouble size={14}/>{p.beds} beds</span><span className="flex items-center gap-1"><Bath size={14}/>{p.baths} baths</span></div></div></div>)}</div></section>
+        </div>}
+        {active==="Intelligence" && <div className="space-y-6">
+          <section className="overflow-hidden rounded-3xl bg-[#101C2C] p-7 text-white md:p-9">
+            <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2 text-xs font-semibold tracking-[.18em] text-[#C5A46D]"><Sparkles size={16}/> REVOESTATE INTELLIGENCE</div><span className="rounded-full border border-white/15 px-3 py-1 text-xs text-slate-300">Live CRM context</span></div>
+            <h2 className="mt-5 max-w-2xl text-3xl font-semibold tracking-tight md:text-4xl">Understand your business. Know what needs attention.</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">A clear operational briefing and an AI analyst grounded in your current properties, leads, agents and viewings.</p>
+            <div className="mt-6 flex flex-wrap gap-3"><button onClick={()=>askRevoIntelligence("Prepare my daily business briefing. Summarise the current position and identify the most important priorities.")} disabled={intelligenceLoading || crmLoading} className="rounded-xl bg-[#C5A46D] px-4 py-3 text-sm font-semibold text-[#101C2C] disabled:opacity-50">{intelligenceLoading ? "Preparing…" : "Generate daily briefing"}</button><span className="self-center text-xs text-slate-400">Generated on request from current CRM records</span></div>
+          </section>
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {[["Total leads",leads.length,"Across your CRM"],["Pending approvals",pendingLeads+pendingViewings,"Leads and viewings"],["Available properties",availableProperties,"Active listings"],["Overdue follow-ups",leads.filter(lead=>lead.followUpDate && lead.status!=="Rejected" && new Date(lead.followUpDate+"T23:59:59").getTime()<Date.now()).length,"Require attention"]].map(([label,value,detail])=><div key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">{label}</p><div className="mt-3 text-3xl font-semibold tracking-tight text-[#101C2C]">{crmLoading?"—":value}</div><p className="mt-1 text-xs text-slate-400">{detail}</p></div>)}
+          </section>
+          <section className="grid gap-5 xl:grid-cols-[1.15fr_.85fr]">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6"><div className="flex items-center gap-2"><div className="rounded-xl bg-[#F5F4F0] p-2 text-[#9B7848]"><Sparkles size={18}/></div><div><h3 className="font-semibold text-[#101C2C]">Ask RevoAI</h3><p className="text-xs text-slate-400">Business analyst and operational guide</p></div></div>
+              <div className="mt-5 flex flex-wrap gap-2">{["Analyse my leads","Review agent workload","What needs attention?","Prepare daily report"].map(prompt=><button key={prompt} onClick={()=>{setIntelligenceQuestion(prompt);askRevoIntelligence(prompt);}} disabled={intelligenceLoading||crmLoading} className="rounded-full border border-slate-200 px-3 py-2 text-xs text-slate-600 transition hover:border-[#C5A46D] hover:bg-[#F5F4F0]">{prompt}</button>)}</div>
+              <form onSubmit={event=>{event.preventDefault();askRevoIntelligence(intelligenceQuestion);}} className="mt-5 flex gap-2"><input value={intelligenceQuestion} onChange={event=>setIntelligenceQuestion(event.target.value)} placeholder="Ask about performance, workload or priorities…" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#C5A46D]"/><button disabled={intelligenceLoading||!intelligenceQuestion.trim()} className="rounded-xl bg-[#101C2C] px-4 text-sm font-medium text-white disabled:opacity-50">{intelligenceLoading?"…":"Ask"}</button></form>
+              {intelligenceError&&<p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{intelligenceError}</p>}
+              {intelligenceLoading&&<p className="mt-4 text-sm text-slate-400">Reviewing current CRM information…</p>}
+              {intelligenceAnswer&&<div className="mt-5 rounded-2xl bg-[#F5F4F0] p-5 text-sm leading-7 text-slate-700">{renderAssistantText(intelligenceAnswer)}</div>}
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-6"><h3 className="font-semibold text-[#101C2C]">Operational priorities</h3><p className="mt-1 text-xs text-slate-400">Based on current CRM records</p><div className="mt-5 space-y-4">
+              {[{title:"Review pending lead approvals",count:pendingLeads,detail:"New enquiries waiting for a decision",target:"Leads"},{title:"Review viewing requests",count:pendingViewings,detail:"Viewing requests awaiting approval",target:"Viewings"},{title:"Complete overdue follow-ups",count:leads.filter(lead=>lead.followUpDate && lead.status!=="Rejected" && new Date(lead.followUpDate+"T23:59:59").getTime()<Date.now()).length,detail:"Leads with a follow-up date in the past",target:"Leads"}].map(item=><button key={item.title} onClick={()=>setActive(item.target)} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 pb-4 text-left last:border-0 last:pb-0"><span><span className="block text-sm font-medium text-slate-800">{item.title}</span><span className="mt-1 block text-xs text-slate-400">{item.detail}</span></span><span className="rounded-lg bg-[#F5F4F0] px-3 py-2 text-sm font-semibold text-[#8B6B40]">{crmLoading?"—":item.count}</span></button>)}
+            </div><p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-400">RevoAI explains and recommends. Existing approval controls remain responsible for changing CRM records.</p></div>
+          </section>
         </div>}
         {active==="AI Assistant" && <div className="mx-auto max-w-4xl"><div className="mb-5 rounded-2xl bg-slate-900 p-6 text-white"><div className="flex items-center gap-2 text-emerald-300"><Sparkles size={18}/> REVOAI ASSISTANT</div><h2 className="mt-3 text-2xl font-semibold">Your real estate operations copilot</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Qualify enquiries, identify matching properties and coordinate viewings through one intelligent workspace.</p></div><div className="flex h-[520px] flex-col rounded-2xl border border-slate-200 bg-white"><div className="flex items-center gap-3 border-b border-slate-100 p-4"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><Sparkles size={20}/></div><div><div className="text-sm font-semibold">RevoAI Agent</div><div className="flex items-center gap-1 text-xs text-emerald-600"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Gemini AI · live property context</div></div></div><div className="flex-1 space-y-4 overflow-y-auto p-5">{messages.map((m,i)=><div key={i} className={`flex ${m.role==="user"?"justify-end":"justify-start"}`}><div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-6 ${m.role==="user"?"bg-slate-900 text-white":"bg-slate-100 text-slate-700"}`}>{m.role === "assistant" ? renderAssistantText(m.text) : m.text}</div></div>)}</div>{leadDraft && <div className="mx-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-emerald-900"><Check size={16}/> Lead ready for your review</div><p className="mt-1 text-xs text-emerald-800">Submit this enquiry for admin review. It will not be approved automatically.</p><div className="mt-3 space-y-1 text-sm text-slate-700"><div><span className="font-medium">Name:</span> {leadDraft.name}</div>{leadDraft.email && <div><span className="font-medium">Email:</span> {leadDraft.email}</div>}{leadDraft.phone && <div><span className="font-medium">Phone:</span> {leadDraft.phone}</div>}<div><span className="font-medium">Interest:</span> {leadDraft.interest}</div>{leadDraft.budget && <div><span className="font-medium">Budget:</span> {leadDraft.budget}</div>}</div><div className="mt-3 flex flex-wrap gap-2"><button onClick={saveAssistantLead} disabled={leadDraftSaving} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60">{leadDraftSaving ? "Submitting…" : "Submit Enquiry"}</button><button onClick={()=>setLeadDraft(null)} disabled={leadDraftSaving} className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-900">Discard</button></div></div>}{leadDraftStatus && <p className="px-5 text-xs text-emerald-700">{leadDraftStatus}</p>}{assistantLoading && <div className="flex justify-start"><div className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-500">Checking live listings and thinking…</div></div>}{assistantError && <p className="px-5 pb-2 text-xs text-rose-600">{assistantError}</p>}<div className="border-t border-slate-100 p-4"><div className="flex gap-2"><input value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&sendMessage()} placeholder="Ask about a lead, property or viewing..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500"/><button onClick={sendMessage} disabled={assistantLoading || !chatInput.trim()} className="rounded-xl bg-slate-900 px-4 text-white disabled:opacity-50"><Send size={18}/></button></div><p className="mt-2 text-center text-[11px] text-slate-400">Answers are generated by Gemini using current property records from Notion.</p></div></div></div>}
         {active==="Leads" && <section className="rounded-2xl border border-slate-200 bg-white"><div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center"><div><h2 className="font-semibold">Lead management</h2><p className="mt-1 text-xs text-slate-400">Manage and track potential buyers and tenants.</p></div><button onClick={()=>setShowLeadModal(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white"><Plus size={16}/> Add lead</button></div>{leadActionError && <p className="mx-5 mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{leadActionError}</p>}<div className="flex items-center gap-2 border-b border-slate-100 p-4"><Search size={17} className="text-slate-400"/><input value={search} onChange={e=>setSearch(e.target.value)} className="w-full text-sm outline-none" placeholder="Search leads by name, email or interest..."/></div><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400"><tr>{["Name","Interest","Budget","Source","Assigned agent","Status","Next follow-up","Added","Admin action"].map(x=><th key={x} className="px-5 py-3 font-medium">{x}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{filteredLeads.map(l=><tr key={l.id}><td className="px-5 py-4"><div className="font-medium">{l.name}</div><div className="mt-1 text-xs text-slate-400">{l.email}</div></td><td className="px-5 py-4 text-slate-600">{l.interest}</td><td className="px-5 py-4">{l.budget}</td><td className="px-5 py-4 text-slate-500">{l.source}</td><td className="px-5 py-4"><select aria-label={"Assign agent to " + l.name} value={l.assignedAgentId || ""} onChange={e=>assignAgent("lead",l.id,e.target.value)} className="max-w-40 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs"><option value="">Unassigned</option>{agents.map(agent=><option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></td><td className="px-5 py-4"><StatusPill status={l.status}/></td><td className="px-5 py-4 text-xs">{l.followUpDate ? <span className={new Date(l.followUpDate + "T23:59:59").getTime() < Date.now() ? "font-medium text-rose-600" : "text-slate-500"}>{new Date(l.followUpDate + "T00:00:00").toLocaleDateString()} · {new Date(l.followUpDate + "T23:59:59").getTime() < Date.now() ? "Overdue" : "Scheduled"}</span> : <span className="text-slate-400">Not set</span>}</td><td className="px-5 py-4 text-slate-400">{l.created}</td><td className="px-5 py-4"><div className="flex gap-2">{l.status === "Pending Approval" && <><button disabled={leadActionBusy === l.id} onClick={() => updateLeadStatus(l, "Approved")} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{leadActionBusy === l.id ? "Updating…" : "Approve"}</button><button disabled={leadActionBusy === l.id} onClick={() => updateLeadStatus(l, "Rejected")} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50">Reject</button></>}{l.status !== "Pending Approval" && <span className="text-xs text-slate-400">Reviewed</span>}</div></td></tr>)}</tbody></table></div></section>}
