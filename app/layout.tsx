@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "EstateAI | Real Estate Assistant",
-  description: "AI-powered real estate lead management and viewing assistant demo.",
+  title: "RevoEstate | Intelligent Real Estate Operations",
+  description: "RevoEstate is an intelligent real estate operations platform for managing properties, leads, agents and viewings.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
