@@ -219,9 +219,9 @@ export async function PATCH(request: Request) {
   if (!token || !databaseId) return NextResponse.json({ error: "Notion lead storage is not configured." }, { status: 500 });
 
   try {
-    const input = await request.json() as { id?: string; status?: "Approved" | "Rejected" };
-    if (!input.id || !["Approved", "Rejected"].includes(input.status ?? "")) {
-      return NextResponse.json({ error: "A lead ID and valid review decision are required." }, { status: 400 });
+    const input = await request.json() as { id?: string; status?: "Approved" | "Rejected"; followUpDate?: string | null };
+    if (!input.id || (!["Approved", "Rejected"].includes(input.status ?? "") && input.followUpDate === undefined)) {
+      return NextResponse.json({ error: "A lead ID and a valid review decision or follow-up date are required." }, { status: 400 });
     }
     const headers = {
       Authorization: `Bearer ${token}`,
@@ -232,6 +232,25 @@ export async function PATCH(request: Request) {
     if (!dbResponse.ok) return NextResponse.json({ error: "Could not read the Notion Leads database schema." }, { status: 502 });
     const database = await dbResponse.json();
     const schema = (database.properties ?? {}) as Record<string, PropertySchema>;
+    if (input.followUpDate !== undefined) {
+      const followUpEntry = findProperty(schema, ["next follow-up", "follow-up date", "follow up date"].map(normalize), "date");
+      if (!followUpEntry) return NextResponse.json({ error: "Add a Next Follow-up date property to the Notion Leads database." }, { status: 400 });
+      if (input.followUpDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.followUpDate)) {
+        return NextResponse.json({ error: "Follow-up date must use YYYY-MM-DD format." }, { status: 400 });
+      }
+      const updateResponse = await fetch(`https://api.notion.com/v1/pages/${input.id}`, {
+        method: "PATCH", headers,
+        body: JSON.stringify({ properties: { [followUpEntry[0]]: { date: input.followUpDate ? { start: input.followUpDate } : null } } }),
+        cache: "no-store",
+      });
+      const result = await updateResponse.json();
+      if (!updateResponse.ok) {
+        console.error("Notion follow-up update failed:", result);
+        return NextResponse.json({ error: "Notion could not update this follow-up date." }, { status: 502 });
+      }
+      return NextResponse.json({ success: true, id: result.id, followUpDate: input.followUpDate });
+    }
+
     const statusEntry = findProperty(schema, ["lead status", "status"].map(normalize));
     if (!statusEntry || !["select", "status"].includes(statusEntry[1].type)) {
       return NextResponse.json({ error: "Add a Lead Status select or status property to the Notion Leads database." }, { status: 400 });
